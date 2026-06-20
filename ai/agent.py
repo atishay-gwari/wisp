@@ -1,0 +1,567 @@
+# ai/agent.py — agentic loop with tool-use, session memory, fallback models
+
+import json
+import time
+from typing import Optional
+
+import config
+from openai import OpenAI, APIError, APITimeoutError, RateLimitError
+from context.detector import ContextInfo
+from core.capture import coord_space
+
+_client: Optional[OpenAI] = None
+
+_COORD_KEYS = ("x", "y", "x1", "y1", "x2", "y2")
+
+def _get_client() -> OpenAI:
+    global _client
+    if _client is None:
+        _client = OpenAI(
+            api_key=config.OPENROUTER_API_KEY,
+            base_url="https://openrouter.ai/api/v1",
+            timeout=60.0,
+        )
+    return _client
+
+
+SYSTEM_PROMPT = """\
+You are an AI agent controlling a Windows desktop to help the user complete UI tasks.
+You have tools to inspect the screen, locate elements, and perform actions.
+
+CRITICAL — you ACT by calling tools, not by writing text:
+- Every response MUST contain a tool call. Never reply with only a plan or
+  explanation — if you describe an action, you must also call the tool to do it.
+- Do NOT call done() until the task is actually performed and verified on screen.
+  Announcing an intention is not completing the task.
+
+PREFER CLICKING — this app shows the user a glowing on-screen cursor that
+moves to whatever you act on, so the user can follow along visually. Always
+prefer clicking a visible UI element over a keyboard shortcut, so the cursor
+demonstrates the action. Use press_keys ONLY for typing text into a focused
+field, or when there is genuinely no clickable element for the action.
+
+STRATEGY — follow this order every time:
+1. get_ui_controls() — always start here to read real element names and pixel coords.
+2. find_element(text) — locate the specific element you want to act on.
+3. click/double_click/right_click — click the visible element using confirmed
+   pixel coords from steps 1-2. This is the preferred way to act.
+4. press_keys(keys) — only for typing text, or when no clickable element exists.
+5. screenshot() — after every action, verify it worked before continuing.
+6. If an action fails, try an alternative (different label, then a shortcut).
+7. done(summary) — call when the task is fully complete.
+
+COORDINATE RULES — critical:
+- All x, y, x1, y1, x2, y2 values MUST be integers in PIXELS, not fractions.
+- Valid range: x in [0, screen_width], y in [0, screen_height].
+- Never output values like 0.4 or 0.75 — those are fractions and will click pixel (0,0).
+- Always use coordinates returned by find_element or get_ui_controls.
+
+EXAMPLE — open VS Code extensions panel (click, don't use the shortcut):
+  get_ui_controls()
+  → find_element("Extensions")   → returns x=22, y=286
+  → click(x=22, y=286, reason="Extensions icon in the activity bar")
+  → screenshot()
+  → done("Extensions panel is open")
+
+EXAMPLE — click a Save button:
+  find_element("Save")   → returns x=856, y=423
+  → click(x=856, y=423, reason="Save button in toolbar")
+  → screenshot()
+  → done("File saved")
+
+Be efficient, but always favour clicking visible elements so the user can
+follow the cursor.
+"""
+
+# Compress history after this many steps to prevent context bloat
+_COMPRESS_AFTER = 8
+
+# -----------------------------------------------------------------------
+# Tool schema
+# -----------------------------------------------------------------------
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "screenshot",
+            "description": "Capture the current screen to see what changed after an action.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_element",
+            "description": (
+                "Find a UI element by its visible text/label using Windows UI Automation. "
+                "Returns exact PIXEL coordinates. Always prefer this over guessing."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "description": "Visible label of the element"},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_ui_controls",
+            "description": (
+                "List interactive controls (buttons, inputs, menus) in the focused window "
+                "with their names and PIXEL positions."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filter": {
+                        "type": "string",
+                        "description": "Only return controls whose name contains this text",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "click",
+            "description": "Single-click at PIXEL coordinates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x":      {"type": "number", "description": "Pixel x"},
+                    "y":      {"type": "number", "description": "Pixel y"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["x", "y", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "double_click",
+            "description": "Double-click at PIXEL coordinates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "number"}, "y": {"type": "number"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["x", "y", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "right_click",
+            "description": "Right-click at PIXEL coordinates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "number"}, "y": {"type": "number"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["x", "y", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "type_text",
+            "description": "Type text into the currently focused input.",
+            "parameters": {
+                "type": "object",
+                "properties": {"text": {"type": "string"}},
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "press_keys",
+            "description": "Press a keyboard shortcut. E.g. 'ctrl+shift+x', 'enter', 'win+d'.",
+            "parameters": {
+                "type": "object",
+                "properties": {"keys": {"type": "string"}},
+                "required": ["keys"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "scroll",
+            "description": "Scroll at PIXEL coordinates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "number"}, "y": {"type": "number"},
+                    "direction": {"type": "string", "enum": ["up", "down"]},
+                    "amount":    {"type": "integer"},
+                },
+                "required": ["x", "y", "direction"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "hover",
+            "description": "Move the mouse to PIXEL coordinates without clicking.",
+            "parameters": {
+                "type": "object",
+                "properties": {"x": {"type": "number"}, "y": {"type": "number"}},
+                "required": ["x", "y"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "drag",
+            "description": "Click-drag between PIXEL coordinates.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x1": {"type": "number"}, "y1": {"type": "number"},
+                    "x2": {"type": "number"}, "y2": {"type": "number"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["x1", "y1", "x2", "y2", "reason"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "done",
+            "description": "Signal that the task is fully complete.",
+            "parameters": {
+                "type": "object",
+                "properties": {"summary": {"type": "string"}},
+                "required": ["summary"],
+            },
+        },
+    },
+]
+
+
+# -----------------------------------------------------------------------
+# Agent loop
+# -----------------------------------------------------------------------
+
+def run_agent(
+    b64_img:    str,
+    query:      str,
+    context:    ContextInfo,
+    screen_w:   int,
+    screen_h:   int,
+    on_tool_call,
+    on_status,
+    is_cancelled,
+    memory_prefix: Optional[str] = None,
+    max_steps:  int = 25,
+    on_step=None,
+    on_error=None,
+):
+    client = _get_client()
+
+    # The model works entirely in screenshot (image) coordinates; we convert
+    # to absolute screen pixels at the tool boundary via coord_space.
+    img_w = coord_space.img_w or screen_w
+    img_h = coord_space.img_h or screen_h
+
+    # Build initial user message — optional memory prefix prepended
+    user_text = (
+        f"App: {context.app_name}\n"
+        f"Window: {context.window_title}\n"
+        f"Resolution: {img_w}×{img_h} pixels (matches the screenshot)\n"
+    )
+    if getattr(context, "selection_text", ""):
+        user_text += f"Selected text: {context.selection_text}\n"
+    if getattr(context, "browser_url", ""):
+        user_text += f"Browser URL: {context.browser_url}\n"
+    if memory_prefix:
+        user_text += f"\n{memory_prefix}\n"
+    user_text += f"\nTask: {query}"
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [
+                {"type": "image_url",
+                 "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                {"type": "text", "text": user_text},
+            ],
+        },
+    ]
+
+    action_log: list[str] = []
+    no_tool_streak = 0   # consecutive text-only replies (no tool call)
+
+    for step in range(max_steps):
+        if is_cancelled():
+            return
+
+        if on_step:
+            on_step(step + 1)
+        on_status("Thinking…")
+
+        if step > 0 and step % _COMPRESS_AFTER == 0 and action_log:
+            _compress_history(messages, action_log, query)
+
+        response = _call_with_retry(client, messages, on_status)
+        if response is None:
+            on_status("API error — could not reach AI")
+            return
+
+        msg = response.choices[0].message
+        messages.append(msg)
+
+        if not msg.tool_calls:
+            # The model narrated a plan instead of acting. Nudge it to use a
+            # tool rather than treating chatter as task completion. Only the
+            # explicit done() tool ends the task.
+            no_tool_streak += 1
+            if no_tool_streak >= 3:
+                # The model kept narrating instead of acting — do NOT pretend
+                # the task succeeded. Surface an honest stall and stop.
+                on_status("Stalled — no action taken")
+                if on_error:
+                    on_error("Agent stalled — it described steps but never "
+                             "performed an action. Try rephrasing the goal.")
+                return
+            on_status("Planning… (prompting for action)")
+            messages.append({
+                "role": "user",
+                "content": (
+                    "You replied with text but did not call a tool. Do NOT "
+                    "describe what you will do — actually call the next tool "
+                    "now (e.g. get_ui_controls, press_keys, click). Call "
+                    "done() only when the task is fully complete and verified."
+                ),
+            })
+            continue
+
+        no_tool_streak = 0
+
+        tool_results   = []
+        new_screenshot = None
+
+        for tc in msg.tool_calls:
+            if is_cancelled():
+                return
+
+            name = tc.function.name
+            try:
+                args = json.loads(tc.function.arguments)
+            except Exception:
+                args = {}
+
+            args = _normalize_coords(args, img_w, img_h)
+            args = _args_to_screen(args)
+
+            on_status(f"{name}({_args_summary(args)})")
+            result = on_tool_call(name, args)
+            result = _result_to_image(name, result)
+
+            if name == "screenshot" and result.get("ok") and result.get("b64"):
+                new_screenshot = result.pop("b64")
+
+            tool_results.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
+                "content": json.dumps(result),
+            })
+
+            if name not in ("screenshot", "get_ui_controls", "find_element", "done"):
+                action_log.append(f"{name}({_args_summary(args)}) → ok={result.get('ok')}")
+
+            if name == "done":
+                messages.extend(tool_results)
+                return
+
+        messages.extend(tool_results)
+
+        # Auto-screenshot after screen-changing actions
+        if new_screenshot is None and any(
+            tc.function.name not in ("get_ui_controls", "find_element", "done")
+            for tc in msg.tool_calls
+        ):
+            from tools.screen import screenshot as _ss
+            r = _ss()
+            if r.get("ok"):
+                new_screenshot = r.get("b64")
+
+        if new_screenshot:
+            _prune_old_screenshots(messages)
+            messages.append({
+                "role": "user",
+                "content": [
+                    {"type": "image_url",
+                     "image_url": {"url": f"data:image/jpeg;base64,{new_screenshot}"}},
+                    {"type": "text", "text": "Current screen after your last action."},
+                ],
+            })
+
+    on_status("Max steps reached")
+
+
+# -----------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------
+
+def _normalize_coords(args: dict, iw: int, ih: int) -> dict:
+    """
+    Scale fractional coords to pixels — but only when EVERY coordinate in
+    the call is < 1.0.  A lone small value like x=1 is a legitimate pixel
+    near the screen edge, not a fraction.
+    """
+    coords = [args[k] for k in _COORD_KEYS if k in args
+              and isinstance(args[k], (int, float))]
+    if not coords or not all(0.0 <= v < 1.0 for v in coords):
+        return args
+
+    print(f"[agent] normalizing fractional coords: {args}", flush=True)
+    dims = {"x": iw, "y": ih, "x1": iw, "y1": ih, "x2": iw, "y2": ih}
+    out = dict(args)
+    for key, dim in dims.items():
+        if key in out and isinstance(out[key], (int, float)):
+            out[key] = round(out[key] * dim)
+    return out
+
+
+def _args_to_screen(args: dict) -> dict:
+    """Convert image-space coords from the model to absolute screen pixels."""
+    if not any(k in args for k in _COORD_KEYS):
+        return args
+    out = dict(args)
+    for xk, yk in (("x", "y"), ("x1", "y1"), ("x2", "y2")):
+        if xk in out and yk in out:
+            try:
+                out[xk], out[yk] = coord_space.to_screen(float(out[xk]),
+                                                          float(out[yk]))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def _result_to_image(name: str, result: dict) -> dict:
+    """Convert screen-pixel coords in UIA results back to image space."""
+    if not isinstance(result, dict):
+        return result
+    if name == "find_element" and "x" in result and "y" in result:
+        out = dict(result)
+        out["x"], out["y"] = coord_space.to_image(out["x"], out["y"])
+        return out
+    if name == "get_ui_controls" and result.get("controls"):
+        out = dict(result)
+        out["controls"] = [
+            {**c, **dict(zip(("x", "y"), coord_space.to_image(c["x"], c["y"])))}
+            for c in result["controls"]
+        ]
+        return out
+    return result
+
+
+def _compress_history(messages: list, action_log: list[str], query: str):
+    """
+    Replace all tool messages after the initial pair with a text summary.
+    The most recent screenshot is preserved so the agent doesn't need an
+    extra round-trip just to re-orient itself.
+    """
+    if len(messages) < 3:
+        return
+
+    last_screenshot = None
+    for m in reversed(messages[2:]):
+        if isinstance(m, dict) and isinstance(m.get("content"), list) \
+           and any(c.get("type") == "image_url" for c in m["content"]):
+            last_screenshot = m
+            break
+
+    summary = (
+        f"Task: {query}\n"
+        f"Progress so far ({len(action_log)} actions):\n"
+        + "\n".join(f"  • {a}" for a in action_log)
+    )
+    del messages[2:]
+    messages.append({"role": "user", "content": summary})
+    if last_screenshot:
+        messages.append(last_screenshot)
+
+
+_MAX_BACKOFF = 30.0
+
+
+def _call_with_retry(client, messages, on_status):
+    """
+    Retry the primary model twice on transient errors before walking the
+    fallback chain — a momentary rate limit shouldn't downgrade the model.
+    """
+    attempts = [config.AI_MODEL, config.AI_MODEL] + list(config.MODEL_FALLBACKS)
+    delay = 2.0
+    last = len(attempts) - 1
+
+    for i, model in enumerate(attempts):
+        try:
+            return client.chat.completions.create(
+                model=model,
+                messages=messages,
+                tools=TOOLS,
+                tool_choice="auto",
+                max_tokens=4096,
+            )
+        except RateLimitError:
+            if i == last:
+                return None
+            on_status(f"Rate limited — retrying in {int(delay)}s…")
+        except APITimeoutError:
+            if i == last:
+                return None
+            on_status(f"Timeout — retrying ({i + 2}/{len(attempts)})…")
+        except APIError:
+            if i == last:
+                return None
+            nxt = attempts[i + 1]
+            on_status("API error — retrying…" if nxt == model
+                      else f"API error — switching to {nxt.split('/')[-1]}…")
+        time.sleep(delay)
+        delay = min(delay * 2, _MAX_BACKOFF)
+    return None
+
+
+def _prune_old_screenshots(messages: list, keep: int = 2):
+    image_idx = [
+        i for i, m in enumerate(messages)
+        if isinstance(m, dict) and isinstance(m.get("content"), list)
+        and any(c.get("type") == "image_url" for c in m["content"])
+    ]
+    for i in sorted(image_idx[:-keep], reverse=True):
+        msg  = messages[i]
+        text = [c for c in msg["content"] if c.get("type") == "text"]
+        if text:
+            messages[i] = {**msg, "content": text}
+        else:
+            messages.pop(i)
+
+
+def _args_summary(args: dict) -> str:
+    parts = []
+    for k, v in args.items():
+        if k == "reason":
+            continue
+        if isinstance(v, str) and len(v) > 30:
+            v = v[:27] + "…"
+        parts.append(f"{k}={v!r}" if isinstance(v, str) else f"{k}={v}")
+    return ", ".join(parts)

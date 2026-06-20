@@ -1,0 +1,117 @@
+# core/capture.py — screen capture
+# Captures the monitor that currently contains the mouse cursor.
+# Images are resized to ≤1280px wide and saved as JPEG at 85% quality
+# to keep payloads ~150 KB instead of multi-megabyte PNGs.
+#
+# Coordinate spaces:
+#   image  — pixels in the (possibly downscaled) screenshot sent to the AI
+#   screen — absolute desktop pixels used by mouse/UIA APIs
+# The module-level `coord_space` is refreshed on every capture and is the
+# single source of truth for converting between the two.
+
+import base64
+import ctypes
+import io
+import threading
+from PIL import Image
+import mss
+
+_MAX_WIDTH = 1280
+_JPEG_QUALITY = 85
+
+
+class CoordSpace:
+    """Maps between AI image coordinates and absolute screen coordinates."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.scale = 1.0      # screen px per image px
+        self.left = 0         # monitor origin in absolute screen coords
+        self.top = 0
+        self.img_w = 0
+        self.img_h = 0
+        self.screen_w = 0
+        self.screen_h = 0
+
+    def update(self, monitor: dict, img_w: int, img_h: int):
+        with self._lock:
+            self.left = monitor["left"]
+            self.top = monitor["top"]
+            self.screen_w = monitor["width"]
+            self.screen_h = monitor["height"]
+            self.img_w = img_w
+            self.img_h = img_h
+            self.scale = monitor["width"] / img_w if img_w else 1.0
+
+    def to_screen(self, x: float, y: float) -> tuple[int, int]:
+        """Image-space → absolute screen pixels."""
+        with self._lock:
+            return round(x * self.scale + self.left), round(y * self.scale + self.top)
+
+    def to_image(self, x: float, y: float) -> tuple[int, int]:
+        """Absolute screen pixels → image-space."""
+        with self._lock:
+            s = self.scale or 1.0
+            return round((x - self.left) / s), round((y - self.top) / s)
+
+
+coord_space = CoordSpace()
+
+
+def _get_cursor_pos() -> tuple[int, int]:
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+    pt = POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def _monitor_for_cursor(monitors: list) -> dict:
+    cx, cy = _get_cursor_pos()
+    for m in monitors[1:]:
+        if m["left"] <= cx < m["left"] + m["width"] and \
+           m["top"]  <= cy < m["top"]  + m["height"]:
+            return m
+    return monitors[1]
+
+
+def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
+    """
+    Capture the monitor containing the cursor.
+
+    Returns:
+        image      — full-res PIL Image
+        b64_jpeg   — base64-encoded JPEG (compressed, for AI API)
+        resolution — (width, height) of the AI image (image-space dims)
+
+    Side effect: refreshes the module-level `coord_space`.
+    """
+    with mss.mss() as sct:
+        monitor = _monitor_for_cursor(sct.monitors)
+        raw = sct.grab(monitor)
+
+    image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+    width, height = image.size
+
+    # Resize for AI — keep aspect ratio, cap at _MAX_WIDTH
+    ai_image = image
+    if width > _MAX_WIDTH:
+        scale = _MAX_WIDTH / width
+        ai_image = image.resize(
+            (int(width * scale), int(height * scale)),
+            Image.LANCZOS,
+        )
+
+    coord_space.update(monitor, ai_image.size[0], ai_image.size[1])
+
+    buf = io.BytesIO()
+    ai_image.save(buf, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+    b64_jpeg = base64.standard_b64encode(buf.getvalue()).decode("utf-8")
+
+    return image, b64_jpeg, ai_image.size
+
+
+def get_screen_resolution() -> tuple[int, int]:
+    with mss.mss() as sct:
+        m = _monitor_for_cursor(sct.monitors)
+        return m["width"], m["height"]

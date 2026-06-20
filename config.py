@@ -1,0 +1,105 @@
+# config.py — central settings for assistant-cursor
+#
+# All user-tuneable values live here.
+# When running as a PyInstaller bundle the API key is read from
+#   %APPDATA%\AssistantCursor\.env  instead of the project .env.
+
+import os
+import sys
+from dotenv import load_dotenv
+
+# ---- Resolve config directory (dev vs. packaged) ----------------------
+if getattr(sys, "frozen", False):
+    # Running as a packaged .exe — store user config in AppData
+    _CONFIG_DIR = os.path.join(os.environ.get("APPDATA", ""), "AssistantCursor")
+    os.makedirs(_CONFIG_DIR, exist_ok=True)
+    _ENV_PATH = os.path.join(_CONFIG_DIR, ".env")
+    _BASE_DIR = _CONFIG_DIR
+else:
+    _CONFIG_DIR = os.path.dirname(__file__)
+    _ENV_PATH   = None          # load from project root (python-dotenv default)
+    _BASE_DIR   = _CONFIG_DIR
+
+load_dotenv(_ENV_PATH)
+
+# ---- Hotkey -----------------------------------------------------------
+HOTKEY = "<ctrl>+<shift>+<space>"
+
+# ---- OpenRouter API ---------------------------------------------------
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+AI_MODEL = "google/gemini-2.5-flash"
+# Alternatives:
+# AI_MODEL = "google/gemini-2.5-flash-lite"
+# AI_MODEL = "google/gemini-2.5-pro"
+
+# Models to fall back to (in order) when the primary keeps failing.
+MODEL_FALLBACKS = [
+    "google/gemini-2.5-flash-lite",
+    "openai/gpt-4o-mini",
+]
+
+# ---- Cursor appearance ------------------------------------------------
+CURSOR_COLOR        = "#0A84FF"   # macOS blue
+CURSOR_RADIUS       = 14
+CURSOR_BORDER       = 3
+CURSOR_BORDER_COLOR = "#FFFFFF"
+
+# ---- Tooltip ----------------------------------------------------------
+TOOLTIP_BG         = "#1C1C1E"   # macOS system background dark
+TOOLTIP_FG         = "#FFFFFF"
+TOOLTIP_ACCENT     = "#0A84FF"
+TOOLTIP_FONT       = ("Segoe UI", 12)
+TOOLTIP_FONT_SMALL = ("Segoe UI", 10)
+TOOLTIP_PADDING    = 14
+
+# ---- Animation --------------------------------------------------------
+ANIMATION_DURATION_MS = 450
+ANIMATION_FPS         = 60
+FADE_DURATION_MS      = 180
+
+# ---- Behaviour --------------------------------------------------------
+STEP_ADVANCE       = "manual"
+AUTO_STEP_DELAY_MS = 2500
+
+# ---- Input dialog -----------------------------------------------------
+INPUT_PLACEHOLDER = "What are you trying to do?"
+INPUT_WIDTH       = 600
+INPUT_HEIGHT      = 64
+
+# ---- Auto-execute -----------------------------------------------------
+AUTO_EXECUTE          = True
+AUTO_EXECUTE_DELAY_MS = 600
+
+# ---- Input actions ----------------------------------------------------
+# Delay (seconds) around the clipboard paste in type_text. Raise this on
+# slow machines if pasted text gets truncated.
+PASTE_DELAY = 0.1
+
+# ---- Context capture --------------------------------------------------
+# Capture the user's selected text (via simulated Ctrl+C) at activation
+# and include it in the agent's context.
+CONTEXT_SELECTION_ENABLED = True
+
+# ---- Safe Mode --------------------------------------------------------
+# When True, the agent pauses before every destructive action and waits
+# for Space (confirm) / S (skip) / Esc (cancel).  This is thorough but
+# slow — it asks on every step.  Off by default: instead the agent runs
+# freely and the user can PAUSE at any time with F9 to take control, then
+# press F9 again to resume from the same place.  Esc always cancels.
+SAFE_MODE = False
+
+# ---- Session Memory ---------------------------------------------------
+# Feed recent session history to the agent as context prefix
+SESSION_MEMORY_ENABLED = True
+SESSION_LOG_PATH = os.path.join(_BASE_DIR, "sessions.json")
+
+# ---- TTS (text-to-speech) --------------------------------------------
+# Read each action step aloud via Windows SAPI / pyttsx3.
+# Requires:  pip install pyttsx3
+TTS_ENABLED = False   # set True to enable; off by default
+
+# ---- Grounding Verification ------------------------------------------
+# After find_element() returns coordinates, crop a thumbnail and ask the
+# vision model to confirm the element looks correct before clicking.
+# Adds ~1s latency per find_element call but cuts wrong-click errors.
+GROUNDING_VERIFY = False  # set True to enable

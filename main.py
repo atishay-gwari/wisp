@@ -1,0 +1,264 @@
+# main.py — entry point for Assistant Cursor
+#
+# Threading model:
+#   Main thread   → Overlay (PySide6 / Qt event loop)
+#   bg_thread     → HotkeyListener (always running)
+#   worker_thread → one per activation: capture → input → agent loop
+#
+# State machine (AppFSM) replaces the bare threading.Lock() approach.
+# Every phase of the pipeline is a named state; errors transition to
+# ERROR → IDLE rather than leaving the app in an unknown lock state.
+
+import logging
+import re
+import signal
+import sys
+import threading
+import traceback
+
+# NOTE on DPI: PySide6/Qt6 makes the process per-monitor DPI aware
+# (PER_MONITOR_AWARE_V2) automatically when QApplication is constructed in
+# overlay.start(), which runs before any screen capture.  That keeps mss,
+# GetSystemMetrics, pyautogui, and the overlay in one physical-pixel space.
+# We deliberately do NOT call SetProcessDpiAwareness ourselves — doing so
+# before Qt makes Qt's own call fail with "Access is denied".
+
+from pynput import keyboard as kb
+
+import config
+from core.app_state      import AppFSM, AppState
+from core.capture        import capture_screen, coord_space
+from core.input_dialog   import InputDialog
+from core.overlay        import Overlay
+from core.cursor         import AssistantCursor
+from core.loading        import LoadingSpinner
+from core.session_logger import log_session
+from context.detector    import detect as detect_context
+from executor.agent_runner import AgentRunner
+
+
+# ---------------------------------------------------------------------------
+# Globals
+# ---------------------------------------------------------------------------
+
+overlay: Overlay         = Overlay()
+cursor:  AssistantCursor | None = None
+spinner: LoadingSpinner  | None = None
+fsm:     AppFSM          = AppFSM()
+
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+
+from core.logging_setup import setup_logging
+setup_logging()
+_logger = logging.getLogger("assistant-cursor")
+
+
+def _log(msg: str):
+    _logger.info(msg)
+
+
+# ---------------------------------------------------------------------------
+# Hotkey handler
+# ---------------------------------------------------------------------------
+
+def on_hotkey():
+    if cursor is None or spinner is None:
+        return
+
+    overlay.flash_hotkey()   # immediate visual ack — no blocking work yet
+
+    if not fsm.transition(AppState.ACTIVATED):
+        _log(f"Ignoring hotkey — state is {fsm.state.name}")
+        overlay.show_toast(
+            f"Already {fsm.state.name.lower()} — press Esc to cancel",
+            color="#F9A825",
+        )
+        return
+
+    threading.Thread(target=_pipeline, daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
+# Pipeline
+# ---------------------------------------------------------------------------
+
+def _pipeline():
+    query    = None
+    context  = None
+    steps    = 0
+    err      = False
+
+    try:
+        # ---- CAPTURE ----
+        _log("Capturing screen…")
+        _, b64_img, (iw, ih) = capture_screen()
+        sw, sh = coord_space.screen_w, coord_space.screen_h
+        _log(f"Screenshot captured ({iw}×{ih} image / {sw}×{sh} screen)")
+
+        context = detect_context()
+        _log(f"Context: {context.app_name!r}  domain={context.domain!r}")
+
+        # ---- INPUT ----
+        if not fsm.transition(AppState.INPUT):
+            return
+        dialog = InputDialog(overlay, placeholder=context.input_placeholder())
+        query  = dialog.ask()
+
+        if not query:
+            _log("Cancelled at input")
+            fsm.transition(AppState.CANCELLED)
+            fsm.reset()
+            return
+
+        # ---- RUNNING ----
+        if not fsm.transition(AppState.RUNNING):
+            return
+
+        runner = AgentRunner(
+            overlay, cursor, spinner,
+            sw, sh,
+            on_finish=lambda: overlay.run_on_main(overlay.clear),
+        )
+
+        prev_query = None
+        while query:
+            _log(f"Query: {query!r}")
+            spinner.show(sw / 2, sh / 2)
+            spinner.update("Starting agent…")
+
+            _log("Agent loop starting…")
+            steps += runner.run(b64_img, query, context, log=_log,
+                                prev_query=prev_query)
+            _log(f"Agent loop finished ({steps} action steps so far).")
+
+            if AgentRunner._cancelled_flag.is_set():
+                break
+
+            # ---- FOLLOW-UP ----
+            follow = InputDialog(
+                overlay, placeholder="Anything else?  (Esc to finish)"
+            ).ask()
+            if not follow:
+                break
+            prev_query = query
+            query = follow
+            _, b64_img, _ = capture_screen()   # fresh screen for next round
+
+        fsm.transition(AppState.DONE)
+
+    except Exception:
+        traceback.print_exc()
+        err = True
+        spinner.hide()
+        overlay.show_toast("Something went wrong — check the terminal for details")
+        fsm.transition(AppState.ERROR)
+
+    finally:
+        fsm.reset()   # always land back in IDLE
+        if query and context:
+            log_session(
+                query      = query,
+                app_name   = context.app_name,
+                domain     = context.domain,
+                steps_taken= steps,
+                cancelled  = (not err and AgentRunner._cancelled_flag.is_set()),
+            )
+
+
+# ---------------------------------------------------------------------------
+# Hotkey listener
+# ---------------------------------------------------------------------------
+
+def start_hotkey_listener():
+    with kb.GlobalHotKeys({config.HOTKEY: on_hotkey}) as h:
+        h.join()
+
+
+# ---------------------------------------------------------------------------
+# Config validation
+# ---------------------------------------------------------------------------
+
+_HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+def _validate_config():
+    problems = []
+
+    if not config.OPENROUTER_API_KEY:
+        if getattr(sys, "frozen", False):
+            problems.append(f"OPENROUTER_API_KEY is not set — add it to {config._ENV_PATH}")
+        else:
+            problems.append("OPENROUTER_API_KEY is not set — add it to a .env file "
+                            "in the project root (OPENROUTER_API_KEY=sk-or-…)")
+
+    try:
+        kb.HotKey.parse(config.HOTKEY)
+    except Exception as e:
+        problems.append(f"HOTKEY {config.HOTKEY!r} is invalid: {e}")
+
+    for name in ("CURSOR_COLOR", "CURSOR_BORDER_COLOR",
+                 "TOOLTIP_BG", "TOOLTIP_FG", "TOOLTIP_ACCENT"):
+        val = getattr(config, name, "")
+        if not _HEX_RE.match(val):
+            problems.append(f"{name} {val!r} is not a valid #RRGGBB colour")
+
+    if not config.AI_MODEL:
+        problems.append("AI_MODEL is empty")
+    if any(not m for m in config.MODEL_FALLBACKS):
+        problems.append("MODEL_FALLBACKS contains an empty model name")
+
+    for p in problems:
+        _logger.warning("Config: %s", p)
+    return problems
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def main():
+    print("Assistant Cursor — Phase 2")
+    print(f"Hotkey       : {config.HOTKEY}")
+    print(f"Model        : {config.AI_MODEL}")
+    print(f"Safe Mode    : {'ON' if config.SAFE_MODE else 'off'}")
+    print(f"TTS          : {'ON' if config.TTS_ENABLED else 'off'}")
+    print(f"Grounding    : {'ON' if config.GROUNDING_VERIFY else 'off'}")
+    print(f"Session mem  : {'ON' if config.SESSION_MEMORY_ENABLED else 'off'}")
+    print()
+
+    _validate_config()
+
+    def _handle_sigint(sig, frame):
+        print("\nShutting down…")
+        overlay.stop()
+        sys.exit(0)
+    signal.signal(signal.SIGINT, _handle_sigint)
+
+    threading.Thread(target=start_hotkey_listener, daemon=True).start()
+    overlay.start()
+
+
+if __name__ == "__main__":
+    def _init():
+        global cursor, spinner
+        overlay.wait_ready()
+        cursor  = AssistantCursor(overlay)
+        spinner = LoadingSpinner(overlay)
+
+        if not config.OPENROUTER_API_KEY:
+            overlay.show_toast(
+                "OPENROUTER_API_KEY not set — see terminal for details",
+                color="#FF5555", duration_ms=6000,
+            )
+        else:
+            overlay.show_toast(
+                f"Assistant Cursor ready  ·  {config.HOTKEY}",
+                color=config.CURSOR_COLOR, duration_ms=3000,
+            )
+        print("Overlay ready.")
+
+    threading.Thread(target=_init, daemon=True).start()
+    main()
