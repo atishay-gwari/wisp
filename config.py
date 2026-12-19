@@ -48,8 +48,9 @@ CURSOR_BORDER_COLOR = "#FFFFFF"
 TOOLTIP_BG         = "#1C1C1E"   # macOS system background dark
 TOOLTIP_FG         = "#FFFFFF"
 TOOLTIP_ACCENT     = "#0A84FF"
-TOOLTIP_FONT       = ("Segoe UI", 12)
-TOOLTIP_FONT_SMALL = ("Segoe UI", 10)
+UI_FONT            = "Segoe UI" if sys.platform == "win32" else "SF Pro Text"
+TOOLTIP_FONT       = (UI_FONT, 12)
+TOOLTIP_FONT_SMALL = (UI_FONT, 10)
 TOOLTIP_PADDING    = 14
 
 # ---- Animation --------------------------------------------------------

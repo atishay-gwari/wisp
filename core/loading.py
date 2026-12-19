@@ -6,7 +6,9 @@ from PySide6.QtCore import Qt, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QFont
 
 from core.overlay import Overlay
+import config
 from core.panel import AcrylicPanel, TEXT, TEXT_DIM, ACCENT
+from wisp_platform import plat
 
 
 class _SpinnerPanel(AcrylicPanel):
@@ -57,7 +59,7 @@ class _SpinnerPanel(AcrylicPanel):
         text_x = rx + r + 14
         badge_w = 46 if self._step > 0 else 0
         p.setPen(QPen(TEXT))
-        p.setFont(QFont("Segoe UI", 10))
+        p.setFont(QFont(config.UI_FONT, 10))
         p.drawText(QRectF(text_x, 0, self.width() - text_x - 12 - badge_w, h),
                    Qt.AlignVCenter | Qt.AlignLeft, self._status)
 
@@ -70,7 +72,7 @@ class _SpinnerPanel(AcrylicPanel):
             p.setBrush(QColor(255, 255, 255, 28))
             p.drawRoundedRect(QRectF(bx, by, bw, bh), 10, 10)
             p.setPen(QPen(TEXT_DIM))
-            p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+            p.setFont(QFont(config.UI_FONT, 9, QFont.Bold))
             p.drawText(QRectF(bx, by, bw, bh), Qt.AlignCenter, f"#{self._step}")
 
 
@@ -103,8 +105,7 @@ class LoadingSpinner:
     def _on_show(self):
         if self._panel is None:
             self._panel = _SpinnerPanel()
-        import ctypes
-        sw = ctypes.windll.user32.GetSystemMetrics(0)
+        sw, _ = plat.primary_size()
         self._panel.set_status(self._pending_status)
         self._panel.set_step(self._pending_step)
         self._panel.move(sw // 2 - self._panel.width() // 2, 18)

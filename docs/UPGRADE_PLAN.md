@@ -127,12 +127,12 @@ bench/                 timing harness (live, Phase 7)
 - [x] Tag `phase-3-done`, push
 
 ### Phase 4: `wisp_platform/` layer
-- [ ] 4.1 `base.py` Protocol + selector
-- [ ] 4.2 `windows.py` holds all code from §3
-- [ ] 4.3 Call sites switched; pynput `KeyWatcher` replaces GetAsyncKeyState pollers
-- [ ] 4.4 `config.UI_FONT` per platform
-- [ ] 4.5 Tests: no `windll`/`win32` outside `wisp_platform/windows.py`; Protocol conformance; KeyWatcher
-- [ ] Tag `phase-4-done`, push
+- [x] 4.1 `base.py` Protocol + selector (`from wisp_platform import plat`)
+- [x] 4.2 `windows.py` holds all code from §3 (acrylic moved to `wisp_platform/win_acrylic.py`)
+- [x] 4.3 Call sites switched to a `KeyWatcher` interface (Windows keeps GetAsyncKeyState polling; pynput watcher ready for macOS)
+- [x] 4.4 `config.UI_FONT` per platform
+- [x] 4.5 Tests: no `windll`/`win32` outside `wisp_platform/windows.py`; Protocol conformance; KeyWatcher (329 passing)
+- [x] Tag `phase-4-done`, push
 
 ### Phase 5: macOS
 - [ ] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check)
@@ -174,4 +174,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Privacy: agent-desktop stores a refmap per snapshot INCLUDING text-field values under ~/.agent-desktop and never prunes it. Probe leftovers (5.6 MB, no API key found) were deleted. Wisp now sets AGENT_DESKTOP_HOME to a temp dir (A11Y_STATE_DIR) and wipes it on client start and close (verified live). Password/protected field values are never sent to the model.
 - 2026-12-19: Research: open-source farzaa/clicky (MIT) is fully sequential (transcript, then screenshot, then full Claude reply, then point, then full TTS). Its speed comes from short answers (max_tokens 1024), fast STT/TTS, one warm connection and small JPEGs. Pointing is `[POINT:x,y:label]` pixel guesses with no verification. To copy: connection warm-up, image labels with size and cursor screen, text-only history capped at 10, `[POINT:eN]` tag for guide mode, hotkey cancels in-flight work, distance-scaled arc cursor flight (0.6-1.4 s). HeyClicky (closed) is NOT reverse engineered: its terms forbid it.
 - 2026-12-19: Phase 3B check for Phase 7: after a click the next element list is read right away; if a page loads slowly (e.g. Settings) the list may be one step behind. Watch for this live; fix = short wait-for-change in `observe`.
+- 2026-12-19: Phase 4: on Windows, Esc/F9 and Safe Mode keys keep the proven GetAsyncKeyState polling behind the `KeyWatcher` interface (Esc is the safety stop); the pynput watcher is for macOS only. Left for Phase 5: Cmd+C in selected-text capture, `wisp_platform` in build hidden imports, Helvetica Neue font fallback.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

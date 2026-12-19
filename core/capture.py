@@ -10,13 +10,13 @@
 # single source of truth for converting between the two.
 
 import base64
-import ctypes
 import io
 import threading
 from PIL import Image
 import mss
 
 import config
+from wisp_platform import plat
 
 # Defaults; overridden per-capture from config so the user can tune without
 # touching this module. getattr keeps old configs working.
@@ -63,11 +63,7 @@ coord_space = CoordSpace()
 
 
 def _get_cursor_pos() -> tuple[int, int]:
-    class POINT(ctypes.Structure):
-        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-    pt = POINT()
-    ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
-    return pt.x, pt.y
+    return plat.cursor_pos()
 
 
 def _monitor_for_cursor(monitors: list) -> dict:

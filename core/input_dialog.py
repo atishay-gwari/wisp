@@ -1,6 +1,5 @@
 # core/input_dialog.py — macOS Spotlight-style frosted input (PySide6)
 
-import ctypes
 import threading
 from typing import Optional
 
@@ -10,6 +9,7 @@ from PySide6.QtWidgets import QLineEdit, QLabel, QHBoxLayout
 
 import config
 from core.panel import AcrylicPanel
+from wisp_platform import plat
 
 
 class _InputPanel(AcrylicPanel):
@@ -25,12 +25,12 @@ class _InputPanel(AcrylicPanel):
 
         icon = QLabel("✦")
         icon.setStyleSheet(f"color: {config.CURSOR_COLOR}; background: transparent;")
-        icon.setFont(QFont("Segoe UI", 14))
+        icon.setFont(QFont(config.UI_FONT, 14))
         lay.addWidget(icon)
 
         self.edit = QLineEdit()
         self.edit.setPlaceholderText(placeholder)
-        self.edit.setFont(QFont("Segoe UI", 13))
+        self.edit.setFont(QFont(config.UI_FONT, 13))
         self.edit.setStyleSheet("""
             QLineEdit {
                 background: transparent;
@@ -71,16 +71,12 @@ class InputDialog:
 
     def _show(self):
         self._panel = _InputPanel(self._placeholder, self._submit, self._cancel)
-        u = ctypes.windll.user32
-        sw, sh = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+        sw, sh = plat.primary_size()
         self._panel.move(sw // 2 - self._panel.width() // 2, int(sh * 0.27))
         self._panel.show()
         self._panel.raise_()
         self._panel.activateWindow()
-        try:
-            u.SetForegroundWindow(int(self._panel.winId()))
-        except Exception:
-            pass
+        plat.bring_to_front(self._panel)
         self._panel.edit.setFocus()
 
     def _close(self):

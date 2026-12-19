@@ -6,13 +6,13 @@
 #   • Grounding: passes latest screenshot to find_element for verification
 #   • Step counter exposed via run() return value
 
-import ctypes
 import logging
 import threading
 import time
 from typing import Callable, Optional
 
 import config
+from wisp_platform import plat
 from core.overlay       import Overlay
 from core.cursor        import AssistantCursor
 from core.loading       import LoadingSpinner
@@ -20,11 +20,13 @@ from core.confirm_dialog import ConfirmDialog, DESTRUCTIVE
 import core.tts          as tts
 from executor.observer  import Observer, ELEMENT_ACTIONS
 import tools.screen      as t_screen
-import tools.uia         as t_uia
+try:
+    import tools.uia     as t_uia
+except ImportError:      # pywin32/pywinauto absent (non-Windows)
+    import types
+    _no_uia = lambda *a, **k: {"ok": False, "error": "UIA is unavailable on this platform"}
+    t_uia = types.SimpleNamespace(find_element=_no_uia, get_ui_controls=_no_uia)
 import tools.actions     as t_actions
-
-_VK_ESC = 0x1B
-_VK_F9  = 0x78   # pause/resume toggle
 
 _TOOL_LABELS = {
     "screenshot":      "📷  Checking screen…",
@@ -76,6 +78,7 @@ class AgentRunner:
     """
 
     _poller_started = False
+    _watcher        = None
     _poller_lock    = threading.Lock()
     _cancelled_flag = threading.Event()
     _paused         = threading.Event()   # F9 toggles; agent waits while set
@@ -331,9 +334,7 @@ class AgentRunner:
         bh = pad * 2 + sum(lh[k] for k, _ in lines)
 
         # Position card near the cursor (absolute coords); flip left near edge.
-        import ctypes
-        sw = ctypes.windll.user32.GetSystemMetrics(0)
-        sh = ctypes.windll.user32.GetSystemMetrics(1)
+        sw, sh = plat.primary_size()
         bx = x + 28
         if bx + bw > sw:
             bx = x - bw - 28
@@ -357,13 +358,13 @@ class AgentRunner:
             for kind, text in lines:
                 if kind == "acc":
                     p.setPen(QPen(QColor(config.CURSOR_COLOR)))
-                    p.setFont(QFont("Segoe UI", 11, QFont.Bold))
+                    p.setFont(QFont(config.UI_FONT, 11, QFont.Bold))
                 elif kind == "fg":
                     p.setPen(QPen(QColor(255, 255, 255, 235)))
-                    p.setFont(QFont("Segoe UI", 10))
+                    p.setFont(QFont(config.UI_FONT, 10))
                 else:
                     p.setPen(QPen(QColor(160, 160, 168)))
-                    p.setFont(QFont("Segoe UI", 9))
+                    p.setFont(QFont(config.UI_FONT, 9))
                 p.drawText(QRectF(bx + pad, ty, bw - pad * 2, lh[kind]),
                            Qt.AlignLeft | Qt.AlignVCenter, text)
                 ty += lh[kind]
@@ -383,25 +384,19 @@ class AgentRunner:
             if cls._poller_started:
                 return
             cls._poller_started = True
-            threading.Thread(target=cls._poll_cancel, daemon=True).start()
+            cls._watcher = plat.KeyWatcher({"esc", "f9"}, cls._on_key, interval=0.05)
+            cls._watcher.start()
 
     @classmethod
-    def _poll_cancel(cls):
-        user32 = ctypes.windll.user32
-        prev_esc = prev_f9 = False
-        while True:
-            esc = bool(user32.GetAsyncKeyState(_VK_ESC) & 0x8000)
-            f9  = bool(user32.GetAsyncKeyState(_VK_F9) & 0x8000)
-            if esc and not prev_esc:
-                cls._cancelled_flag.set()
-                cls._paused.clear()          # un-pause so the loop can exit
-            if f9 and not prev_f9:           # toggle pause/resume
-                if cls._paused.is_set():
-                    cls._paused.clear()
-                else:
-                    cls._paused.set()
-            prev_esc, prev_f9 = esc, f9
-            time.sleep(0.05)
+    def _on_key(cls, name: str):
+        if name == "esc":
+            cls._cancelled_flag.set()
+            cls._paused.clear()          # un-pause so the loop can exit
+        elif name == "f9":               # toggle pause/resume
+            if cls._paused.is_set():
+                cls._paused.clear()
+            else:
+                cls._paused.set()
 
     def _wait_if_paused(self, log):
         """Block here while the user has paused (F9). Returns on resume/cancel."""

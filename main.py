@@ -20,7 +20,7 @@ import traceback
 # NOTE on DPI: PySide6/Qt6 makes the process per-monitor DPI aware
 # (PER_MONITOR_AWARE_V2) automatically when QApplication is constructed in
 # overlay.start(), which runs before any screen capture.  That keeps mss,
-# GetSystemMetrics, pyautogui, and the overlay in one physical-pixel space.
+# screen metrics, pyautogui, and the overlay in one physical-pixel space.
 # We deliberately do NOT call SetProcessDpiAwareness ourselves — doing so
 # before Qt makes Qt's own call fail with "Access is denied".
 

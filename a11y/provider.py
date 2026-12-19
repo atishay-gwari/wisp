@@ -17,6 +17,7 @@ import config
 from a11y import client as _client_mod
 from a11y.client import A11yError
 from a11y.tree import Element, Snapshot, from_agent_desktop, from_uia_rows
+from wisp_platform import plat
 
 log = logging.getLogger("assistant-cursor")
 
@@ -172,12 +173,8 @@ class UiaProvider:
 
 def _window_info(hwnd: int):
     try:
-        import psutil
-        import win32gui
-        import win32process
-        title = win32gui.GetWindowText(hwnd)
-        pid = win32process.GetWindowThreadProcessId(hwnd)[1]
-        return psutil.Process(pid).name(), title
+        info = plat.window_info(hwnd)
+        return info.process_name, info.title
     except Exception:
         return "", ""
 
@@ -185,18 +182,11 @@ def _window_info(hwnd: int):
 def _hwnd_for_app(app_hint: str) -> int:
     """First visible titled top-level window whose process name matches the hint."""
     try:
-        import win32gui
-        found: list = []
         want = _proc_stem(app_hint)
-
-        def _enum(h, _):
-            if win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h):
-                app, _t = _window_info(h)
-                if _proc_stem(app) == want:
-                    found.append(h)
-
-        win32gui.EnumWindows(_enum, None)
-        return found[0] if found else 0
+        for h in plat.list_windows():
+            if _proc_stem(_window_info(h)[0]) == want:
+                return h
+        return 0
     except Exception:
         return 0
 

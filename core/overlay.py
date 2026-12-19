@@ -11,7 +11,6 @@
 # marshal work via run_on_main(fn, *args), which hops onto the GUI thread
 # through a queued signal.
 
-import ctypes
 import functools
 import threading
 from typing import Callable, Optional
@@ -22,21 +21,10 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 import config
 from core.panel import AcrylicPanel, TEXT, ACCENT
-
-SM_XVIRTUALSCREEN  = 76
-SM_YVIRTUALSCREEN  = 77
-SM_CXVIRTUALSCREEN = 78
-SM_CYVIRTUALSCREEN = 79
-
+from wisp_platform import plat
 
 def _virtual_screen() -> tuple[int, int, int, int]:
-    u = ctypes.windll.user32
-    return (
-        u.GetSystemMetrics(SM_XVIRTUALSCREEN),
-        u.GetSystemMetrics(SM_YVIRTUALSCREEN),
-        u.GetSystemMetrics(SM_CXVIRTUALSCREEN),
-        u.GetSystemMetrics(SM_CYVIRTUALSCREEN),
-    )
+    return plat.virtual_screen()
 
 
 def _qcolor(hex_color: str, alpha: int = 255) -> QColor:
@@ -119,7 +107,7 @@ class _ToastPanel(AcrylicPanel):
         p.drawEllipse(18, h // 2 - 5, 10, 10)
         # text
         p.setPen(QPen(TEXT))
-        f = QFont("Segoe UI", 11)
+        f = QFont(config.UI_FONT, 11)
         p.setFont(f)
         p.drawText(40, 0, self.width() - 52, h,
                    Qt.AlignVCenter | Qt.AlignLeft, self._message)
@@ -189,8 +177,7 @@ class Overlay:
     def _do_flash(self):
         if not self.window:
             return
-        u = ctypes.windll.user32
-        sw = u.GetSystemMetrics(0)
+        sw, _ = plat.primary_size()
         x  = sw - 40
         y  = 40
 
@@ -212,9 +199,7 @@ class Overlay:
     def _show_toast(self, message: str, color: str, duration_ms: int):
         if self._toast:
             self._toast.close()
-        u = ctypes.windll.user32
-        sw = u.GetSystemMetrics(0)
-        sh = u.GetSystemMetrics(1)
+        sw, sh = plat.primary_size()
         t = _ToastPanel(message, color)
         t.move(sw // 2 - t.width() // 2, sh - 96)
         t.show()

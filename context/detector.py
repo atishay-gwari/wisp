@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass, field
 
 import config
+from wisp_platform import plat
 
 _OWN_TITLES    = {"assistant-cursor-overlay"}
 _OWN_PROC_NAME = "python.exe"
@@ -51,24 +52,20 @@ class ContextInfo:
 
 def detect() -> ContextInfo:
     try:
-        import win32gui
-        import win32process
-        import psutil
-
-        def _info_for(hwnd) -> "ContextInfo | None":
-            if not win32gui.IsWindowVisible(hwnd):
+        def _info_for(app) -> "ContextInfo | None":
+            if app is None:
                 return None
-            title = win32gui.GetWindowText(hwnd)
+            hwnd, title = app.handle, app.title
             if not title or title in _OWN_TITLES:
                 return None
             try:
-                _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                proc = psutil.Process(pid)
-                proc_name = proc.name().lower()
+                if not app.process_name:
+                    return None
+                proc_name = app.process_name.lower()
                 # Skip our own Python process regardless of window title
                 if proc_name == _OWN_PROC_NAME:
                     return None
-                app_name = APP_NAMES.get(proc_name, proc.name().replace(".exe", ""))
+                app_name = APP_NAMES.get(proc_name, app.process_name.replace(".exe", ""))
                 domain = _classify_domain(proc_name, title)
                 info = ContextInfo(
                     app_name=app_name,
@@ -83,22 +80,14 @@ def detect() -> ContextInfo:
             except Exception:
                 return None
 
-        hwnd = win32gui.GetForegroundWindow()
-        info = _info_for(hwnd)
+        info = _info_for(plat.foreground_app())
         if info:
             return info
 
-        result = []
-        def _enum(hwnd, _):
-            if result:
-                return
-            i = _info_for(hwnd)
+        for h in plat.list_windows():
+            i = _info_for(plat.window_info(h))
             if i and i.window_title:
-                result.append(i)
-        win32gui.EnumWindows(_enum, None)
-
-        if result:
-            return result[0]
+                return i
 
     except Exception:
         pass
@@ -144,27 +133,12 @@ def _get_selected_text() -> str:
         return ""
 
 
-_ADDRESS_BAR_NAMES = ("address and search bar", "search or enter address",
-                      "address bar")
-
-
 def _get_browser_url(hwnd) -> str:
     """Read the browser address bar via UIA.  Best-effort, fail-silent."""
     try:
-        from pywinauto.controls.uiawrapper import UIAWrapper
-        from pywinauto.uia_element_info import UIAElementInfo
-        win = UIAWrapper(UIAElementInfo(hwnd))
-        for elem in win.descendants(control_type="Edit"):
-            try:
-                name = (elem.element_info.name or "").lower()
-                if any(n in name for n in _ADDRESS_BAR_NAMES):
-                    url = elem.get_value()
-                    return url or ""
-            except Exception:
-                continue
+        return plat.browser_url(hwnd)
     except Exception:
-        pass
-    return ""
+        return ""
 
 
 def _classify_domain(proc_name: str, title: str) -> str:
