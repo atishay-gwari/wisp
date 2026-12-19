@@ -2,7 +2,8 @@
 # Used by: executor/dispatch.py, executor/runner.py.
 
 import logging
-from typing import Optional
+import time
+from typing import Callable, Optional
 
 import config
 from ai import tools as registry
@@ -19,6 +20,19 @@ _PARTIAL_MIN = 20
 _FIND_LIMIT = 10
 
 
+_SIGNATURE_ROWS = 30
+
+
+def snapshot_signature(snap):
+    """Cheap, deterministic fingerprint of a snapshot: (app, title, element count, first 30
+    (role, name, value, states) rows). Bounds are excluded. None for a missing snapshot."""
+    if snap is None:
+        return None
+    rows = tuple((e.role, e.name, e.value, tuple(e.states))
+                 for e in snap.elements[:_SIGNATURE_ROWS])
+    return (snap.app, snap.title, len(snap.elements), rows)
+
+
 class Observer:
     def __init__(self, provider):
         self._provider = provider
@@ -28,15 +42,36 @@ class Observer:
     def snapshot(self):
         return self._snapshot
 
-    def observe(self, app_hint: Optional[str] = None, image_b64: Optional[str] = None) -> dict:
-        from a11y.tree import Snapshot, to_rows
-
-        snap = None
+    def _take(self, app_hint):
         try:
-            snap = self._provider.snapshot(app_hint)
+            return self._provider.snapshot(app_hint)
         except Exception as e:      # noqa: BLE001 - any reader failure -> screenshot fallback
             log.warning("element snapshot failed: %s", e)
+            return None
+
+    def observe(self, app_hint: Optional[str] = None, image_b64: Optional[str] = None,
+                settle: bool = False, is_cancelled: Optional[Callable[[], bool]] = None) -> dict:
+        """Snapshot the UI. With settle=True (after a UI-changing turn) keep re-snapshotting
+        until the signature differs from the previous snapshot's, or the settle cap passes."""
+        from a11y.tree import Snapshot, to_rows
+
+        t0 = time.monotonic()
+        prev_sig = snapshot_signature(self._snapshot) if settle else None
+        snap = self._take(app_hint)
+        polls = 0
+        if settle and prev_sig is not None:
+            max_sec = config.A11Y_SETTLE_MAX_SEC
+            while (snapshot_signature(snap) == prev_sig
+                   and time.monotonic() - t0 < max_sec
+                   and not (is_cancelled and is_cancelled())):
+                time.sleep(config.A11Y_SETTLE_POLL_SEC)
+                snap = self._take(app_hint)
+                polls += 1
         self._snapshot = snap if snap is not None else Snapshot(complete=False)
+        log.info("elements: %s — %s (%d) after %d ms, %d polls",
+                 snap.app if snap else "?", snap.title if snap else "?",
+                 len(snap.elements) if snap else 0,
+                 int((time.monotonic() - t0) * 1000), polls)
 
         n = len(snap.elements) if snap is not None else 0
         need_image = (snap is None

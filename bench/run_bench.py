@@ -176,6 +176,7 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
         from bench.fakes import FakeProvider
         fake_provider = FakeProvider(actions_log)
         patcher.set(cfg, "A11Y_BACKEND", "agent_desktop")
+        patcher.set(cfg, "A11Y_SETTLE_MAX_SEC", 0)   # the fixed fake snapshot never changes; don't poll
         patcher.set(a11y_provider, "get_provider", lambda: fake_provider)
     patcher.set(wisp.llm, "_get_client", lambda: ScriptedClient(elements=element_mode))
 

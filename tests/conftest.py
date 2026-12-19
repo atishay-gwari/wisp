@@ -48,3 +48,11 @@ def restore_coord_space():
     yield coord_space
     for a, v in saved.items():
         setattr(coord_space, a, v)
+
+
+@pytest.fixture(autouse=True)
+def fresh_model_availability():
+    import ai.llm
+    ai.llm._UNAVAILABLE_MODELS.clear()
+    yield
+    ai.llm._UNAVAILABLE_MODELS.clear()

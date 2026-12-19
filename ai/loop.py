@@ -92,10 +92,16 @@ def run_agent(
         if step > 0 and step % _COMPRESS_AFTER == 0 and action_log:
             _compress_history(messages, action_log, query)
 
-        if element_mode:
-            response = llm._call_with_retry(client, messages, on_status, tools=tools)
-        else:
-            response = llm._call_with_retry(client, messages, on_status)
+        try:
+            if element_mode:
+                response = llm._call_with_retry(client, messages, on_status, tools=tools)
+            else:
+                response = llm._call_with_retry(client, messages, on_status)
+        except RuntimeError as e:       # no configured model is available
+            on_status("No AI model available")
+            if on_error:
+                on_error(str(e))
+            return
         if response is None:
             on_status("API error — could not reach AI")
             return
@@ -174,7 +180,9 @@ def run_agent(
         if element_mode:
             names = [tc.function.name for tc in msg.tool_calls]
             if any(registry.changes_screen(n) for n in names) or "refresh_elements" in names:
-                obs = observer.observe(getattr(context, "process_name", None))
+                settle = any(registry.changes_screen(n) for n in names)
+                obs = observer.observe(getattr(context, "process_name", None),
+                                       settle=settle, is_cancelled=is_cancelled)
                 _expire_element_lists(messages)
                 body = "Elements now:\n" + obs["text"]
                 parts = _image_parts(obs)

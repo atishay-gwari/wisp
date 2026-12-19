@@ -30,14 +30,11 @@ MOD_KEY = "command" if sys.platform == "darwin" else "ctrl"   # copy/paste short
 
 # ---- OpenRouter API ---------------------------------------------------
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
-AI_MODEL = "google/gemini-2.5-flash"
-# Alternatives:
-# AI_MODEL = "google/gemini-2.5-flash-lite"
-# AI_MODEL = "google/gemini-2.5-pro"
+AI_MODEL = "google/gemini-2.5-flash-lite"   # google/gemini-2.5-flash was retired on OpenRouter (Dec 2026)
+# Alternatives (all support tools + images): "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite"
 
 # Models to fall back to (in order) when the primary keeps failing.
 MODEL_FALLBACKS = [
-    "google/gemini-2.5-flash-lite",
     "openai/gpt-4o-mini",
 ]
 
@@ -150,4 +147,6 @@ A11Y_SNAPSHOT_TIMEOUT_SEC = 6.0  # per-snapshot timeout before falling back
 A11Y_MAX_ROWS = 150              # max element rows sent to the model per snapshot
 A11Y_PREFER_HEADLESS = True      # try UIA-pattern actions (no mouse) before pointer clicks
 A11Y_STATE_DIR = None            # agent-desktop state dir (holds snapshot refmaps); None = <tmp>/wisp-a11y, wiped on start/close
-A11Y_THIN_TREE = 5               # fewer interactive elements than this -> attach a screenshot
+A11Y_SETTLE_POLL_SEC = 0.25      # after a UI-changing turn, re-snapshot this often until the list changes...
+A11Y_SETTLE_MAX_SEC = 1.5        # ...for at most this long (then use the latest snapshot)
+A11Y_THIN_TREE = 5              # fewer interactive elements than this -> attach a screenshot

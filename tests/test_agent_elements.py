@@ -13,9 +13,11 @@ class FakeObserver:
         self.texts = list(texts)
         self.images = list(images or [])
         self.calls = []
+        self.settles = []
 
-    def observe(self, app_hint=None, image_b64=None):
+    def observe(self, app_hint=None, image_b64=None, settle=False, is_cancelled=None):
         self.calls.append((app_hint, image_b64))
+        self.settles.append(settle)
         i = len(self.calls) - 1
         text = self.texts[min(i, len(self.texts) - 1)]
         img = self.images[i] if i < len(self.images) else None
@@ -201,3 +203,12 @@ def test_element_mode_tool_results_json(setup, ctx):
                 if isinstance(m, dict) and m.get("role") == "tool"][0]
     assert tool_msg["tool_call_id"] == "zz"
     assert json.loads(tool_msg["content"])["method"] == "headless"
+
+
+def test_settle_only_after_ui_changing_turn(setup, ctx):
+    setup([reply([tc("press_keys", {"keys": "win"})]),
+           reply([tc("refresh_elements", {})]),
+           reply([tc("done", {"summary": "s"})])])
+    obs = FakeObserver(['e1 button "OK"'])
+    Rec().run(ctx, observer=obs)
+    assert obs.settles == [False, True, False]

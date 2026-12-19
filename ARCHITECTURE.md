@@ -1,7 +1,7 @@
 # Wisp — Architecture
 
 (Formerly "Assistant Cursor".) Wisp is a desktop tool you summon with a hotkey. You type a goal; an LLM
-(gemini-2.5-flash via OpenRouter) then works in a tool-use loop. Each step it reads a compact **list of
+(gemini-2.5-flash-lite via OpenRouter) then works in a tool-use loop. Each step it reads a compact **list of
 on-screen elements** from the OS accessibility tree (via agent-desktop, with a Windows UIA fallback),
 picks a tool such as `click_element("e12")`, and Wisp performs it — headless when possible, with the real
 mouse otherwise — while a glowing overlay cursor shows the user what is happening. Safe Mode asks before

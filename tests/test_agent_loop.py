@@ -333,3 +333,72 @@ def test_call_with_retry_returns_none_when_all_fail(monkeypatch):
         raise llm.APIError("boom", request=None, body=None)
     client = NS(chat=NS(completions=NS(create=create)))
     assert llm._call_with_retry(client, [], lambda s: None) is None
+
+
+# ---- permanent model errors ----
+
+def _status_err(cls, code, msg):
+    import httpx
+    req = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    return cls(msg, response=httpx.Response(code, request=req), body=None)
+
+
+def _client_with(handler):
+    return NS(chat=NS(completions=NS(create=handler)))
+
+
+def test_404_skips_retry_and_remembers(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    models = []
+
+    def create(**kw):
+        models.append(kw["model"])
+        if kw["model"] == config.AI_MODEL:
+            raise _status_err(llm.NotFoundError, 404, "model is no longer available")
+        return "OK"
+    client = _client_with(create)
+    assert llm._call_with_retry(client, [], lambda s: None) == "OK"
+    assert models == [config.AI_MODEL, config.MODEL_FALLBACKS[0]]
+    assert config.AI_MODEL in llm._UNAVAILABLE_MODELS
+    models.clear()
+    assert llm._call_with_retry(client, [], lambda s: None) == "OK"
+    assert models == [config.MODEL_FALLBACKS[0]]        # primary not requested again
+
+
+def test_400_invalid_model_is_permanent(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    models = []
+
+    def create(**kw):
+        models.append(kw["model"])
+        if kw["model"] == config.AI_MODEL:
+            raise _status_err(llm.BadRequestError, 400, "x/y is not a valid model ID")
+        return "OK"
+    assert llm._call_with_retry(_client_with(create), [], lambda s: None) == "OK"
+    assert models.count(config.AI_MODEL) == 1
+
+
+def test_5xx_still_retried(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    models = []
+
+    def create(**kw):
+        models.append(kw["model"])
+        if len(models) < 2:
+            raise _status_err(__import__("openai").InternalServerError, 503, "overloaded")
+        return "OK"
+    assert llm._call_with_retry(_client_with(create), [], lambda s: None) == "OK"
+    assert models == [config.AI_MODEL, config.AI_MODEL]
+    assert not llm._UNAVAILABLE_MODELS
+
+
+def test_all_models_unavailable_raises_clear_error(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+
+    def create(**kw):
+        raise _status_err(llm.NotFoundError, 404, "gone")
+    client = _client_with(create)
+    with pytest.raises(RuntimeError, match="no configured model is available"):
+        llm._call_with_retry(client, [], lambda s: None)
+    with pytest.raises(RuntimeError, match="update AI_MODEL"):   # now short-circuits
+        llm._call_with_retry(client, [], lambda s: None)

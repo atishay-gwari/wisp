@@ -101,3 +101,88 @@ def test_target_point_find_and_label():
     assert ob.label("e1") == 'e1 button "B0"'
     assert len(ob.find("B")) == 8
     assert ob.find("B3") == ['e4 button "B3"']
+
+
+# ---- settle ----
+
+class SeqProv:
+    """Returns the given snapshots in order, repeating the last one."""
+    def __init__(self, snaps):
+        self.snaps, self.n = list(snaps), 0
+
+    def snapshot(self, app_hint=None):
+        s = self.snaps[min(self.n, len(self.snaps) - 1)]
+        self.n += 1
+        return s
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    t = [0.0]
+    sleeps = []
+
+    def sleep(s):
+        sleeps.append(s)
+        t[0] += s
+    monkeypatch.setattr(O, "time", NS(monotonic=lambda: t[0], sleep=sleep))
+    return sleeps
+
+
+def named(app, title, n=8):
+    s = snap(n)
+    s.app, s.title = app, title
+    return s
+
+
+def test_signature_ignores_bounds_and_rows_past_30():
+    a, b = snap(40), snap(40)
+    for e in b.elements:
+        e.bounds = (1, 2, 3, 4)
+    b.elements[35].name = "different"            # beyond the first 30 rows
+    assert O.snapshot_signature(a) == O.snapshot_signature(b)
+    b.elements[5].name = "different"
+    assert O.snapshot_signature(a) != O.snapshot_signature(b)
+    assert O.snapshot_signature(snap(8)) != O.snapshot_signature(snap(9))
+    assert O.snapshot_signature(None) is None
+    assert O.snapshot_signature(named("a", "x")) != O.snapshot_signature(named("a", "y"))
+
+
+def test_settle_polls_until_changed(shots, clock):
+    old, new = named("a.exe", "Start"), named("notepad.exe", "Untitled")
+    ob = O.Observer(Prov(old))
+    ob.observe()
+    ob._provider = SeqProv([old, old, new])
+    r = ob.observe(settle=True)
+    assert r["snapshot"] is new and len(clock) == 2
+    assert clock == [config.A11Y_SETTLE_POLL_SEC] * 2
+
+
+def test_settle_stops_at_max(shots, clock):
+    old = named("a.exe", "Start")
+    ob = O.Observer(Prov(old))
+    ob.observe()
+    r = ob.observe(settle=True)
+    assert r["snapshot"] is old
+    assert sum(clock) == pytest.approx(config.A11Y_SETTLE_MAX_SEC)
+
+
+def test_settle_stops_when_cancelled(shots, clock):
+    old = named("a.exe", "Start")
+    ob = O.Observer(Prov(old))
+    ob.observe()
+    ob.observe(settle=True, is_cancelled=lambda: True)
+    assert clock == []
+
+
+def test_no_polling_without_settle(shots, clock):
+    old = named("a.exe", "Start")
+    ob = O.Observer(Prov(old))
+    ob.observe()
+    ob.observe()
+    assert clock == []
+
+
+def test_no_polling_when_first_observe_even_if_settle(shots, clock):
+    ob = O.Observer(Prov(named("a.exe", "Start")))
+    ob.observe(settle=True)
+    assert clock == []
