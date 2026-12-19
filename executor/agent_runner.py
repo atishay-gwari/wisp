@@ -7,6 +7,7 @@
 #   • Step counter exposed via run() return value
 
 import ctypes
+import logging
 import threading
 import time
 from typing import Callable, Optional
@@ -17,6 +18,7 @@ from core.cursor        import AssistantCursor
 from core.loading       import LoadingSpinner
 from core.confirm_dialog import ConfirmDialog, DESTRUCTIVE
 import core.tts          as tts
+from executor.observer  import Observer, ELEMENT_ACTIONS
 import tools.screen      as t_screen
 import tools.uia         as t_uia
 import tools.actions     as t_actions
@@ -36,6 +38,15 @@ _TOOL_LABELS = {
     "scroll":          "↕  Scrolling…",
     "hover":           "→  Moving to…",
     "drag":            "↔  Dragging…",
+    "click_element":        "👆  Clicking…",
+    "double_click_element": "👆  Double-clicking…",
+    "right_click_element":  "👆  Right-clicking…",
+    "toggle_element":       "🔘  Toggling…",
+    "type_into":            "⌨  Typing…",
+    "set_value":            "⌨  Setting value…",
+    "select_option":        "☰  Selecting…",
+    "find_elements":        "🔍  Finding elements…",
+    "refresh_elements":     "🗂  Reading elements…",
     "done":            "✓  Done",
 }
 
@@ -48,6 +59,13 @@ _TTS_TEMPLATES = {
     "press_keys":   lambda a: f"Pressing {a.get('keys','')}",
     "scroll":       lambda a: f"Scrolling {a.get('direction','down')}",
     "drag":         lambda a: f"Dragging element",
+    "click_element":        lambda a: f"Clicking {a.get('reason', 'target')}",
+    "double_click_element": lambda a: f"Double-clicking {a.get('reason', 'target')}",
+    "right_click_element":  lambda a: f"Right-clicking {a.get('reason', 'target')}",
+    "toggle_element":       lambda a: f"Toggling {a.get('reason', 'target')}",
+    "type_into":            lambda a: f"Typing: {a.get('text','')[:40]}",
+    "set_value":            lambda a: f"Setting value: {a.get('text','')[:40]}",
+    "select_option":        lambda a: f"Selecting {a.get('text','')[:40]}",
     "done":         lambda a: f"Done. {a.get('summary','')}",
 }
 
@@ -80,6 +98,7 @@ class AgentRunner:
         self._steps      = 0
         self._confirm    = ConfirmDialog(overlay)
         self._last_screenshot_b64: str = ""   # for grounding verification
+        self._observer: Optional[Observer] = None
 
     # ------------------------------------------------------------------
     # Public
@@ -94,6 +113,7 @@ class AgentRunner:
 
         self._steps = 0
         self._last_screenshot_b64 = b64_img
+        self._observer = self._make_observer()
 
         # Show the guide cursor at screen center right away so the user
         # always has a visible on-screen guide, even for keyboard-only steps.
@@ -115,6 +135,7 @@ class AgentRunner:
                 is_cancelled    = lambda: AgentRunner._cancelled_flag.is_set(),
                 memory_prefix   = memory,
                 on_step         = self._spinner.set_step,
+                observer        = self._observer,
                 on_error        = lambda m: (log(f"[stall] {m}"),
                                              self._overlay.show_toast(m, color="#FF9F0A")),
             )
@@ -122,6 +143,16 @@ class AgentRunner:
             self._cleanup()
 
         return self._steps
+
+    @staticmethod
+    def _make_observer() -> Optional[Observer]:
+        try:
+            from a11y.provider import get_provider
+            provider = get_provider()
+        except Exception as e:      # noqa: BLE001 - bad config/backend -> legacy mode
+            logging.getLogger("assistant-cursor").warning("a11y disabled: %s", e)
+            return None
+        return Observer(provider) if provider is not None else None
 
     # ------------------------------------------------------------------
     # Tool dispatch
@@ -137,12 +168,26 @@ class AgentRunner:
 
         label  = _TOOL_LABELS.get(name, name)
         detail = self._tool_detail(name, args)
+        is_element = name in ELEMENT_ACTIONS
+        if is_element and self._observer is not None:
+            el_label = self._observer.label(args.get("id", ""))
+            if el_label:
+                reason = args.get("reason")
+                detail = f"{el_label} — {reason}" if reason else el_label
         log(f"[{name}] {detail}")
 
         # ---- Pause/resume: block here if the user pressed F9 ----
         self._wait_if_paused(log)
         if AgentRunner._cancelled_flag.is_set():
             return {"ok": False, "error": "Cancelled by user"}
+
+        # ---- Element tools: resolve the target (SCREEN pixels) before anything is shown ----
+        if is_element:
+            pt = self._observer.target_point(args.get("id", "")) if self._observer else None
+            if pt is None:
+                return {"ok": False, "error": f"unknown element {args.get('id')!r} — "
+                        "use the ids from the latest element list"}
+            x, y = float(pt[0]), float(pt[1])
 
         # ---- Safe Mode: pause before destructive actions ----
         if config.SAFE_MODE and name in DESTRUCTIVE:
@@ -161,7 +206,8 @@ class AgentRunner:
             tts.speak(tmpl(args))
 
         # ---- Cursor animation + tooltip ----
-        if name in ("click", "double_click", "right_click", "hover", "scroll", "drag"):
+        if name in ("click", "double_click", "right_click", "hover", "scroll", "drag") \
+                or is_element:
             self._spinner.hide()
             done_ev = threading.Event()
             if not self._cursor._visible:
@@ -171,7 +217,9 @@ class AgentRunner:
             done_ev.wait(timeout=2.0)
             self._show_tooltip(x, y, label, detail)
             time.sleep(getattr(config, "CLICK_SETTLE_SEC", 0.35))
-            if name in ("click", "double_click", "right_click"):
+            if name in ("click", "double_click", "right_click", "click_element",
+                        "double_click_element", "right_click_element", "toggle_element",
+                        "select_option"):
                 self._cursor.burst()
 
         elif name == "done":
@@ -200,7 +248,8 @@ class AgentRunner:
         if name == "screenshot" and result.get("ok") and result.get("b64"):
             self._last_screenshot_b64 = result["b64"]
 
-        if name not in ("screenshot", "get_ui_controls", "find_element", "done"):
+        if name not in ("screenshot", "get_ui_controls", "find_element", "done",
+                        "find_elements", "refresh_elements"):
             self._steps += 1
 
         return result
@@ -216,6 +265,14 @@ class AgentRunner:
             )
         if name == "get_ui_controls":
             return t_uia.get_ui_controls(filter_text=args.get("filter", ""))
+        if name in ("click", "double_click", "right_click", "hover", "scroll"):
+            missing = _missing(args, "x", "y")
+            if missing:
+                return missing
+        elif name == "drag":
+            missing = _missing(args, "x1", "y1", "x2", "y2")
+            if missing:
+                return missing
         if name == "click":
             return t_actions.click(args["x"], args["y"])
         if name == "double_click":
@@ -238,7 +295,22 @@ class AgentRunner:
             return t_actions.drag(args["x1"], args["y1"], args["x2"], args["y2"])
         if name == "done":
             return {"ok": True}
+        if name in ELEMENT_ACTIONS or name in ("find_elements", "refresh_elements"):
+            return self._dispatch_element(name, args)
         return {"ok": False, "error": f"Unknown tool: {name}"}
+
+    def _dispatch_element(self, name: str, args: dict) -> dict:
+        if self._observer is None:
+            return {"ok": False, "error": "element tools are unavailable — use screenshot()"}
+        if name == "refresh_elements":
+            return {"ok": True, "note": "a fresh element list follows"}
+        if name == "find_elements":
+            rows = self._observer.find(args.get("text", ""))
+            return {"ok": True, "matches": rows} if rows else {"ok": True, "matches": [],
+                    "note": "no match — try other wording or screenshot()"}
+        if name in ("type_into", "set_value", "select_option") and "text" not in args:
+            return {"ok": False, "error": f"{name} needs text"}
+        return self._observer.perform(args.get("id", ""), ELEMENT_ACTIONS[name], args.get("text"))
 
     # ------------------------------------------------------------------
     # Tooltip helpers
@@ -367,8 +439,14 @@ class AgentRunner:
     def _tool_detail(name: str, args: dict) -> str:
         if name in ("click", "double_click", "right_click"):
             return args.get("reason", f"({int(args.get('x',0))}, {int(args.get('y',0))})")
-        if name == "find_element":
+        if name in ("find_element", "find_elements"):
             return f"'{args.get('text', '')}'"
+        if name in ("click_element", "double_click_element", "right_click_element",
+                    "toggle_element"):
+            return args.get("reason") or str(args.get("id", ""))
+        if name in ("type_into", "set_value", "select_option"):
+            t = args.get("text", "")
+            return f'{args.get("id", "")}: "{t[:40]}{"…" if len(t)>40 else ""}"'
         if name == "type_text":
             t = args.get("text", "")
             return f'"{t[:40]}{"…" if len(t)>40 else ""}"'
@@ -382,3 +460,10 @@ class AgentRunner:
         if name == "done":
             return args.get("summary", "")
         return ""
+
+
+def _missing(args: dict, *keys: str) -> Optional[dict]:
+    absent = [k for k in keys if k not in args]
+    if absent:
+        return {"ok": False, "error": f"missing required argument(s): {', '.join(absent)}"}
+    return None

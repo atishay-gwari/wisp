@@ -55,6 +55,30 @@ class FakeCursor:
             on_done()
 
 
+class FakeProvider:
+    """Fixed snapshot; act() records into `log` as (action, ref, text)."""
+
+    def __init__(self, log: list):
+        from a11y.tree import Element, Snapshot
+        rows = [("button", "OK"), ("textfield", "Text editor"), ("button", "Cancel"),
+                ("button", "Apply"), ("checkbox", "Remember"), ("link", "Help")]
+        els = [Element(id=f"e{i + 1}", ref=f"r{i + 1}", role=r, name=n, value=None,
+                       states=[], bounds=(10, 10 + 30 * i, 80, 24), index=i)
+               for i, (r, n) in enumerate(rows)]
+        self._snap = Snapshot(elements=els, app="dryrun.exe", title="Dry run")
+        self.log = log
+
+    def snapshot(self, app_hint=None):
+        return self._snap
+
+    def act(self, element, action, text=None):
+        self.log.append((action, (element.ref,), {"text": text}))
+        return {"ok": True}
+
+    def warm(self): pass
+    def close(self): pass
+
+
 class FakeSpinner:
     def show(self, *a, **k): pass
     def hide(self, *a, **k): pass
@@ -75,12 +99,15 @@ def _reply(tool_calls):
 
 
 class ScriptedClient:
-    """OpenAI-shaped client returning a click, then done()."""
+    """OpenAI-shaped client returning a click (or click_element), then done()."""
 
-    def __init__(self):
+    def __init__(self, elements: bool = False):
         self.calls = 0
+        first = (_tc("click_element", {"id": "e1", "reason": "dry-run target"}, "c1")
+                 if elements else
+                 _tc("click", {"x": 32, "y": 18, "reason": "dry-run target"}, "c1"))
         script = [
-            _reply([_tc("click", {"x": 32, "y": 18, "reason": "dry-run target"}, "c1")]),
+            _reply([first]),
             _reply([_tc("done", {"summary": "dry-run complete"}, "c2")]),
         ]
         self._script = script

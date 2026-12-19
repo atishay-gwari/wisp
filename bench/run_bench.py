@@ -152,7 +152,14 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
     patcher.set(t_uia, "find_element", lambda *a, **k: {"ok": False, "error": "dry-run"})
     patcher.set(t_uia, "get_ui_controls", lambda *a, **k: {"ok": False, "error": "dry-run"})
 
-    patcher.set(wisp.agent, "_get_client", lambda: ScriptedClient())
+    element_mode = hasattr(cfg, "A11Y_BACKEND")
+    if element_mode:
+        import a11y.provider as a11y_provider
+        from bench.fakes import FakeProvider
+        fake_provider = FakeProvider(actions_log)
+        patcher.set(cfg, "A11Y_BACKEND", "agent_desktop")
+        patcher.set(a11y_provider, "get_provider", lambda: fake_provider)
+    patcher.set(wisp.agent, "_get_client", lambda: ScriptedClient(elements=element_mode))
 
     def fake_capture():
         wisp.capture.coord_space.update(

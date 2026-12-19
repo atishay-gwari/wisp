@@ -214,6 +214,9 @@ def _row(el: Element) -> str:
     return " ".join(parts)
 
 
+row_text = _row
+
+
 def _listy_ids(visible: List[Element]) -> set:
     """Ids of list-like elements.  Besides LIST_ROLES this includes the per-row rename
     editors Explorer exposes (one textfield inside every file option) unless focused."""

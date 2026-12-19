@@ -24,6 +24,20 @@ def block_real_input(monkeypatch):
     monkeypatch.setattr(ai.agent, "_client", None)
 
 
+@pytest.fixture(autouse=True)
+def a11y_off(monkeypatch):
+    import config
+    from a11y import client as a11y_client, provider as a11y_provider
+
+    monkeypatch.setattr(config, "A11Y_BACKEND", "off")
+    a11y_provider.reset_provider()
+
+    monkeypatch.setattr(a11y_client.ctypes, "CDLL", _blocked)
+    monkeypatch.setattr(a11y_client, "_spawn", _blocked)
+    yield
+    a11y_provider.reset_provider()
+
+
 _ATTRS = ("scale", "left", "top", "img_w", "img_h", "screen_w", "screen_h")
 
 

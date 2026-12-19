@@ -120,11 +120,11 @@ bench/                 timing harness (live, Phase 7)
 ### Phase 3: Element list instead of screenshots
 - [x] 3.1 `a11y/tree.py`: compact rows (≤150), ref→bounds
 - [x] 3.1b (3A) `a11y/provider.py` (agent-desktop primary, UIA fallback) + `a11y/act.py` (headless first; pointer fallback only when the action provably was not dispatched; one STALE_REF retry on same role+name)
-- [ ] 3.2 `ai/agent.py`: `snapshot`, `click_ref`, `type_ref`, `set_value_ref`; element list first; screenshot only when thin/asked
-- [ ] 3.3 `executor/agent_runner.py`: bounds → cursor animation → act; pyautogui fallback; STALE_REF retry
-- [ ] 3.4 `config.A11Y_BACKEND` switch
-- [ ] 3.5 Tests with a fake client
-- [ ] Tag `phase-3-done`, push
+- [x] 3.2 `ai/agent.py`: element tools (`click_element`, `toggle_element`, `type_into`, `set_value`, `select_option`, `find_elements`, `refresh_elements`, …); element list first; screenshot only when thin/failed/asked; only the latest list kept in history
+- [x] 3.3 `executor/agent_runner.py` + `executor/observer.py`: bounds → cursor animation → act (fallback + STALE_REF retry live in `a11y/act.py`); Safe Mode covers element tools; `_dispatch` missing-arg KeyError fixed
+- [x] 3.4 `config.A11Y_BACKEND` switch (`"off"` = legacy screenshot mode); provider warmed at startup, closed at exit
+- [x] 3.5 Tests with a fake client (318 passing; bench dry run 100%)
+- [x] Tag `phase-3-done`, push
 
 ### Phase 4: `wisp_platform/` layer
 - [ ] 4.1 `base.py` Protocol + selector
@@ -173,4 +173,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Phase 2 coverage check (user asked: accuracy over speed). agent-desktop exposes every element Phase 1 shows plus targets Phase 1 misses: Notepad text editor (Document type not in WANTED), Explorer address bar (beyond the 80 cap), Settings brightness; Night light is a distinct `switch` role. Positions identical. DECISION: GO. agent-desktop (MCP) is the primary reader on Windows and macOS; Phase 1 UIA is the Windows fallback. Accepting ~0.4-0.7 s extra per step for accuracy.
 - 2026-12-19: Privacy: agent-desktop stores a refmap per snapshot INCLUDING text-field values under ~/.agent-desktop and never prunes it. Probe leftovers (5.6 MB, no API key found) were deleted. Wisp now sets AGENT_DESKTOP_HOME to a temp dir (A11Y_STATE_DIR) and wipes it on client start and close (verified live). Password/protected field values are never sent to the model.
 - 2026-12-19: Research: open-source farzaa/clicky (MIT) is fully sequential (transcript, then screenshot, then full Claude reply, then point, then full TTS). Its speed comes from short answers (max_tokens 1024), fast STT/TTS, one warm connection and small JPEGs. Pointing is `[POINT:x,y:label]` pixel guesses with no verification. To copy: connection warm-up, image labels with size and cursor screen, text-only history capped at 10, `[POINT:eN]` tag for guide mode, hotkey cancels in-flight work, distance-scaled arc cursor flight (0.6-1.4 s). HeyClicky (closed) is NOT reverse engineered: its terms forbid it.
+- 2026-12-19: Phase 3B check for Phase 7: after a click the next element list is read right away; if a page loads slowly (e.g. Settings) the list may be one step behind. Watch for this live; fix = short wait-for-change in `observe`.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

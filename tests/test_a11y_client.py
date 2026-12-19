@@ -367,7 +367,8 @@ def test_make_client_modes(monkeypatch):
         c.make_client("bogus")
 
 
-def test_config_defaults():
+def test_config_defaults(monkeypatch):
+    monkeypatch.undo()                 # conftest forces A11Y_BACKEND="off"; check the real default
     assert config.A11Y_TRANSPORT == "auto"
     assert config.AGENT_DESKTOP_LIB is None and config.AGENT_DESKTOP_EXE is None
     assert config.A11Y_BACKEND == "agent_desktop"

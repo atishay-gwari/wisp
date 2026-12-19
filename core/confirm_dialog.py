@@ -22,7 +22,9 @@ _VK_S      = 0x53
 _VK_ESC    = 0x1B
 
 DESTRUCTIVE = {"click", "double_click", "right_click", "type_text",
-               "press_keys", "drag", "scroll"}
+               "press_keys", "drag", "scroll",
+               "click_element", "double_click_element", "right_click_element",
+               "toggle_element", "type_into", "set_value", "select_option"}
 
 
 class _ConfirmPanel(AcrylicPanel):

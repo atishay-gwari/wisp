@@ -241,6 +241,8 @@ def get_provider():
     with _provider_lock:
         if _provider is None:
             backend = (config.A11Y_BACKEND or "agent_desktop").lower()
+            if backend == "off":
+                return None
             if backend == "uia":
                 _provider = UiaProvider()
             elif backend == "agent_desktop":

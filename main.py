@@ -9,6 +9,7 @@
 # Every phase of the pipeline is a named state; errors transition to
 # ERROR → IDLE rather than leaving the app in an unknown lock state.
 
+import atexit
 import logging
 import re
 import signal
@@ -241,12 +242,25 @@ def main():
     overlay.start()
 
 
+def _warm_a11y():
+    try:
+        from a11y.provider import get_provider
+        provider = get_provider()
+        if provider is None:
+            return
+        atexit.register(provider.close)
+        provider.warm()
+    except Exception as e:      # noqa: BLE001 - never block or crash startup
+        _logger.warning("a11y warm-up failed: %s", e)
+
+
 if __name__ == "__main__":
     def _init():
         global cursor, spinner
         overlay.wait_ready()
         cursor  = AssistantCursor(overlay)
         spinner = LoadingSpinner(overlay)
+        threading.Thread(target=_warm_a11y, daemon=True, name="a11y-init").start()
 
         if not config.OPENROUTER_API_KEY:
             overlay.show_toast(

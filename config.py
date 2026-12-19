@@ -141,7 +141,7 @@ GROUNDING_VERIFY = False  # set True to enable
 A11Y_TRANSPORT = "auto"
 AGENT_DESKTOP_LIB = None   # path to agent_desktop_ffi.dll; None = search vendor/
 AGENT_DESKTOP_EXE = None   # path to agent-desktop native exe; None = npm global install / PATH
-A11Y_BACKEND = "agent_desktop"   # "agent_desktop" (UIA fallback on Windows) | "uia" (Windows only)
+A11Y_BACKEND = "agent_desktop"   # "agent_desktop" (UIA fallback on Windows) | "uia" (Windows only) | "off" (screenshot-only legacy mode)
 A11Y_SNAPSHOT_TIMEOUT_SEC = 6.0  # per-snapshot timeout before falling back
 A11Y_MAX_ROWS = 150              # max element rows sent to the model per snapshot
 A11Y_PREFER_HEADLESS = True      # try UIA-pattern actions (no mouse) before pointer clicks

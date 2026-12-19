@@ -88,6 +88,29 @@ Be efficient: act directly from what you can see, batch confident steps, and
 only spend extra round-trips (helper tools, screenshots) when you truly need them.
 """
 
+
+SYSTEM_PROMPT_ELEMENTS = """\
+You are an AI agent controlling a desktop to help the user complete UI tasks.
+You are given a list of the on-screen elements, one per line, like:  e12 switch "Night light" [off]
+Act on elements BY ID with the element tools (click_element, toggle_element, type_into, set_value, ...).
+Every response MUST contain at least one tool call; never reply with only a plan or explanation.
+ALWAYS use ids from the LATEST element list only — ids change after every action.
+Bracketed states show the current state: check them BEFORE toggling and to verify success.
+If the target isn't listed, call find_elements(text) — it also searches list items that aren't shown.
+If it is still missing, or the list looks wrong or empty, call screenshot() and use the pixel tools
+(click/type_text/press_keys with image-pixel coordinates).
+Batch confident steps (2-3 per response) when a step doesn't depend on the screen changing.
+Call done(summary) only after the latest element list (or a screenshot) confirms the task is complete.
+
+EXAMPLE — turn on Night light (list shows: e12 switch "Night light" [off]):
+  toggle_element(id="e12", reason="Night light switch")
+  → next list shows e12 switch "Night light" [on] → done("Night light is on")
+
+EXAMPLE — type into Notepad (list shows: e2 textfield "Text editor"):
+  type_into(id="e2", text="hello world")
+  → next list shows the text in e2's value → done("Typed the line")
+"""
+
 # Compress history after this many steps to prevent context bloat
 _COMPRESS_AFTER = 8
 
@@ -270,6 +293,89 @@ TOOLS = [
 ]
 
 
+# Tools for element mode (ids come from the on-screen element list).
+ELEMENT_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "click_element",
+            "description": 'Click an element by id.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "double_click_element",
+            "description": 'Double-click an element by id.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "right_click_element",
+            "description": 'Right-click an element by id.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "toggle_element",
+            "description": 'Flip a switch or checkbox by id. Check its [state] first.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "type_into",
+            "description": 'Type text into a text element by id (appends at the caret).',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_value",
+            "description": 'Replace the whole contents of a text element by id.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "select_option",
+            "description": 'Select an option in a combobox/list by id; text is the option to pick.',
+            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_elements",
+            "description": 'Search ALL elements of the current window (including list items not shown) by text. Returns up to 10 rows.',
+            "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "refresh_elements",
+            "description": 'Take a fresh element list now.',
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+]
+
+UI_NEUTRAL_TOOLS = ("find_elements", "screenshot", "refresh_elements", "find_element",
+                    "get_ui_controls", "done")
+
+_LIST_MARK = "On-screen elements (act on them by id):"
+_LIST_PLACEHOLDER = "[older element list removed — use the latest list]"
+
+
 # -----------------------------------------------------------------------
 # Agent loop
 # -----------------------------------------------------------------------
@@ -287,8 +393,10 @@ def run_agent(
     max_steps:  int = 25,
     on_step=None,
     on_error=None,
+    observer=None,
 ):
     client = _get_client()
+    element_mode = observer is not None
 
     # The model works entirely in screenshot (image) coordinates; we convert
     # to absolute screen pixels at the tool boundary via coord_space.
@@ -299,7 +407,8 @@ def run_agent(
     user_text = (
         f"App: {context.app_name}\n"
         f"Window: {context.window_title}\n"
-        f"Resolution: {img_w}×{img_h} pixels (matches the screenshot)\n"
+        f"Resolution: {img_w}×{img_h} pixels"
+        + ("" if element_mode else " (matches the screenshot)") + "\n"
     )
     if getattr(context, "selection_text", ""):
         user_text += f"Selected text: {context.selection_text}\n"
@@ -309,17 +418,29 @@ def run_agent(
         user_text += f"\n{memory_prefix}\n"
     user_text += f"\nTask: {query}"
 
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": [
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
-                {"type": "text", "text": user_text},
-            ],
-        },
-    ]
+    if element_mode:
+        obs = observer.observe(getattr(context, "process_name", None), b64_img)
+        first = [{"type": "text",
+                  "text": user_text + "\n" + _LIST_MARK + "\n" + obs["text"]}]
+        first += _image_parts(obs)
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT_ELEMENTS},
+            {"role": "user", "content": first},
+        ]
+        tools = ELEMENT_TOOLS + [t for t in TOOLS if t["function"]["name"] != "get_ui_controls"]
+    else:
+        tools = None
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image_url",
+                     "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                    {"type": "text", "text": user_text},
+                ],
+            },
+        ]
 
     action_log: list[str] = []
     no_tool_streak = 0   # consecutive text-only replies (no tool call)
@@ -335,7 +456,10 @@ def run_agent(
         if step > 0 and step % _COMPRESS_AFTER == 0 and action_log:
             _compress_history(messages, action_log, query)
 
-        response = _call_with_retry(client, messages, on_status)
+        if element_mode:
+            response = _call_with_retry(client, messages, on_status, tools=tools)
+        else:
+            response = _call_with_retry(client, messages, on_status)
         if response is None:
             on_status("API error — could not reach AI")
             return
@@ -362,7 +486,10 @@ def run_agent(
                 "content": (
                     "You replied with text but did not call a tool. Do NOT "
                     "describe what you will do — actually call the next tool "
-                    "now (e.g. get_ui_controls, press_keys, click). Call "
+                    "now (e.g. "
+                    + ("click_element, type_into, press_keys" if element_mode
+                       else "get_ui_controls, press_keys, click")
+                    + "). Call "
                     "done() only when the task is fully complete and verified."
                 ),
             })
@@ -399,7 +526,8 @@ def run_agent(
                 "content": json.dumps(result),
             })
 
-            if name not in ("screenshot", "get_ui_controls", "find_element", "done"):
+            if name not in ("screenshot", "get_ui_controls", "find_element", "done",
+                            "find_elements", "refresh_elements"):
                 action_log.append(f"{name}({_args_summary(args)}) → ok={result.get('ok')}")
 
             if name == "done":
@@ -408,12 +536,24 @@ def run_agent(
 
         messages.extend(tool_results)
 
+        if element_mode:
+            names = [tc.function.name for tc in msg.tool_calls]
+            if any(n not in UI_NEUTRAL_TOOLS for n in names) or "refresh_elements" in names:
+                obs = observer.observe(getattr(context, "process_name", None))
+                _expire_element_lists(messages)
+                body = "Elements now:\n" + obs["text"]
+                parts = _image_parts(obs)
+                messages.append({
+                    "role": "user",
+                    "content": [{"type": "text", "text": body}] + parts if parts else body,
+                })
+
         # Auto-screenshot after screen-changing actions — opt-in. The model is a
         # vision model and can call screenshot() itself when it needs to verify;
         # auto-sending one every turn doubles the per-action image payload and is
         # the single biggest avoidable latency cost. Enable via config when you
         # want the agent to always re-check (at the cost of speed).
-        if getattr(config, "AUTO_VERIFY_SCREENSHOT", False) and new_screenshot is None and any(
+        if not element_mode and getattr(config, "AUTO_VERIFY_SCREENSHOT", False) and new_screenshot is None and any(
             tc.function.name not in ("get_ui_controls", "find_element", "done")
             for tc in msg.tool_calls
         ):
@@ -439,6 +579,46 @@ def run_agent(
 # -----------------------------------------------------------------------
 # Helpers
 # -----------------------------------------------------------------------
+
+def _image_parts(obs: dict) -> list:
+    if not obs.get("image_b64"):
+        return []
+    parts = [{"type": "image_url",
+              "image_url": {"url": f"data:image/jpeg;base64,{obs['image_b64']}"}}]
+    size = obs.get("image_size")
+    if size:
+        parts.append({"type": "text",
+                      "text": f"Screenshot: {size[0]}x{size[1]} px (image coordinates)"})
+    return parts
+
+
+def _element_text(m) -> Optional[str]:
+    """The text of a user message that carries an element list, else None."""
+    if not isinstance(m, dict) or m.get("role") != "user":
+        return None
+    c = m.get("content")
+    if isinstance(c, str):
+        return c if c.startswith("Elements now:") else None
+    if isinstance(c, list):
+        for p in c:
+            t = p.get("text", "") if p.get("type") == "text" else ""
+            if t.startswith("Elements now:") or _LIST_MARK in t:
+                return t
+    return None
+
+
+def _expire_element_lists(messages: list):
+    """Replace every earlier element list (and its image) with a placeholder."""
+    for i, m in enumerate(messages):
+        t = _element_text(m)
+        if t is None:
+            continue
+        if _LIST_MARK in t:                       # first message: keep context + task
+            t = t.split(_LIST_MARK)[0].rstrip() + "\n" + _LIST_PLACEHOLDER
+        else:
+            t = _LIST_PLACEHOLDER
+        messages[i] = {**m, "content": [{"type": "text", "text": t}]}
+
 
 def _normalize_coords(args: dict, iw: int, ih: int) -> dict:
     """
@@ -508,6 +688,8 @@ def _compress_history(messages: list, action_log: list[str], query: str):
            and any(c.get("type") == "image_url" for c in m["content"]):
             last_screenshot = m
             break
+    last_list = next((m for m in reversed(messages[2:]) if _element_text(m) is not None), None)
+    keep = [m for m in messages[2:] if m is last_screenshot or m is last_list]
 
     summary = (
         f"Task: {query}\n"
@@ -516,14 +698,13 @@ def _compress_history(messages: list, action_log: list[str], query: str):
     )
     del messages[2:]
     messages.append({"role": "user", "content": summary})
-    if last_screenshot:
-        messages.append(last_screenshot)
+    messages.extend(keep)
 
 
 _MAX_BACKOFF = 30.0
 
 
-def _call_with_retry(client, messages, on_status):
+def _call_with_retry(client, messages, on_status, tools=None):
     """
     Retry the primary model twice on transient errors before walking the
     fallback chain — a momentary rate limit shouldn't downgrade the model.
@@ -537,7 +718,7 @@ def _call_with_retry(client, messages, on_status):
             return client.chat.completions.create(
                 model=model,
                 messages=messages,
-                tools=TOOLS,
+                tools=TOOLS if tools is None else tools,
                 tool_choice="auto",
                 max_tokens=4096,
             )

@@ -93,11 +93,11 @@ def test_unknown_tool(runner):
     assert res["ok"] is False and "explode" in res["error"]
 
 
-def test_missing_coord_raises_keyerror(runner):
-    # NOTE: possible bug: click without x/y raises KeyError instead of returning an error dict
-    with pytest.raises(KeyError):
-        runner._dispatch("click", {})
-    runner.actions.click.assert_not_called()
+@pytest.mark.parametrize("name", ["click", "double_click", "right_click", "hover", "scroll", "drag"])
+def test_missing_coord_returns_error(runner, name):
+    res = runner._dispatch(name, {})
+    assert res["ok"] is False and "missing" in res["error"]
+    getattr(runner.actions, name).assert_not_called()
 
 
 def test_init_stores_dependencies():
