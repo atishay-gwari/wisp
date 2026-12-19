@@ -11,19 +11,24 @@ import os
 import sys
 
 
-def setup_logging() -> logging.Logger:
+def setup_logging(base_dir: str | None = None) -> logging.Logger:
     root = logging.getLogger()
-    if root.handlers:        # already configured
+    # Only skip if WE configured it; a foreign root handler (pytest, a library) must not
+    # silently disable the file log.
+    if any(getattr(h, "_wisp", False) for h in root.handlers):
         return root
     root.setLevel(logging.INFO)
 
     console = logging.StreamHandler(sys.stdout)
     console.setFormatter(logging.Formatter("[%(asctime)s] %(message)s",
                                            datefmt="%H:%M:%S"))
+    console._wisp = True
     root.addHandler(console)
 
     try:
-        if getattr(sys, "frozen", False):
+        if base_dir:
+            base = base_dir
+        elif getattr(sys, "frozen", False):
             base = os.path.join(os.environ.get("APPDATA", ""), "AssistantCursor")
         else:
             base = os.path.dirname(os.path.dirname(__file__))
@@ -36,6 +41,7 @@ def setup_logging() -> logging.Logger:
         )
         file_h.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+        file_h._wisp = True
         root.addHandler(file_h)
     except Exception:
         pass   # file logging is best-effort; console always works

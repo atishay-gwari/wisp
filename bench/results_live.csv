@@ -1,0 +1,2 @@
+timestamp,label,commit,task,run,seconds,model_calls,steps,success,cancelled,error,notes
+2026-12-19T22:15:07,live-head,3504501,notepad,1,12.983,1,,False,False,"UnicodeEncodeError('charmap', ""      → {'ok': True, 'action': 'pressed alt+f4'}"", 6, 7, 'character maps to <undefined>')",

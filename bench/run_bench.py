@@ -207,7 +207,12 @@ def run_once(wisp, counter: dict, task, run_idx: int, label: str, commit: str,
              verbose: bool = False) -> dict:
     row = _row(label, commit, task.id, run_idx)
     token = f"t{int(time.time() * 1000)}r{run_idx}"
-    log = (lambda m: print(f"    {m}")) if verbose else (lambda m: None)
+    def _print_log(m):
+        try:
+            print(f"    {m}")
+        except Exception:        # noqa: BLE001 - a console encoding error must never abort a run
+            pass
+    log = _print_log if verbose else (lambda m: None)
     try:
         # ---- precheck (failure skips just this run) ----
         try:
@@ -445,6 +450,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                    help="compare medians; no args = group --out CSV by label")
     args = p.parse_args(argv)
 
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     if args.compare is not None:
         default = args.out or (DEFAULT_DRY_OUT if args.dry_run else DEFAULT_OUT)
         print(format_compare(build_groups(args.compare, default)))
@@ -464,6 +473,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             settle = 0.0
             print(f"DRY RUN: no real input, windows, Settings or network. commit={commit}")
         else:
+            from core.logging_setup import setup_logging
+            setup_logging()      # live runs write logs/app.log like main.py
             tasks = tasks_mod.build_live_tasks(names, force=args.force)
             settle = INTER_TASK_SLEEP
             countdown(5)

@@ -18,6 +18,7 @@ from executor.observer  import Observer, ELEMENT_ACTIONS
 from executor import dispatch as dispatch_mod
 from ui import tooltip
 from ai import tools as registry
+from executor import guards
 
 _TOOL_LABELS = registry.labels()
 _TTS_TEMPLATES = registry.voice_templates()
@@ -53,6 +54,7 @@ class AgentRunner:
         self._confirm    = ConfirmDialog(overlay)
         self._last_screenshot_b64: str = ""   # for grounding verification
         self._observer: Optional[Observer] = None
+        self._task: str = ""
 
     # ------------------------------------------------------------------
     # Public
@@ -66,6 +68,7 @@ class AgentRunner:
         AgentRunner._ensure_poller()
 
         self._steps = 0
+        self._task = query
         self._last_screenshot_b64 = b64_img
         self._observer = self._make_observer()
 
@@ -113,6 +116,13 @@ class AgentRunner:
     # ------------------------------------------------------------------
 
     def _handle_tool(self, name: str, args: dict, log) -> dict:
+        if name == "press_keys":
+            err = guards.closing_refusal(str(args.get("keys", "")), self._task)
+            if err:
+                log(f"[refused] {err}")
+                logging.getLogger("assistant-cursor").warning(err)
+                return {"ok": False, "error": err}
+
         x, y = self._sw / 2, self._sh / 2
         tool = registry.get(name)
 

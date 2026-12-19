@@ -176,7 +176,7 @@ def test_config_hotkey_and_mod_key_by_platform(reload_for):
     c = reload_for("darwin")
     assert (c.HOTKEY, c.MOD_KEY, c.UI_FONT) == ("<cmd>+<shift>+<space>", "command", "SF Pro Text")
     c = reload_for("win32")
-    assert (c.HOTKEY, c.MOD_KEY) == ("<ctrl>+<shift>+<space>", "ctrl")
+    assert (c.HOTKEY, c.MOD_KEY) == ("<alt>+<space>", "ctrl")
 
 
 def test_darwin_prompt_line_only_on_darwin():

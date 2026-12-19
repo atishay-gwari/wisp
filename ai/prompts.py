@@ -4,7 +4,8 @@
 import sys
 
 _MAC_NOTE = ("This is macOS: use cmd (not ctrl) for shortcuts, "
-             "e.g. cmd+c, cmd+space opens Spotlight.\n")
+             "e.g. cmd+c, cmd+space opens Spotlight. To open an app use cmd+space (not win), "
+             "type its name, then enter.\n")
 
 
 def platform_note(platform: str) -> str:
@@ -57,6 +58,10 @@ COORDINATE RULES — critical:
 - Read coordinates off the screenshot, or use values returned by find_element /
   get_ui_controls.
 
+OPENING APPS: the element list shows only the current window. If the target app isn't open,
+open it from the Start menu: press_keys("win"), type_text("<app name>"), press_keys("enter"),
+then wait for the next element list. Never close, minimize or quit windows or apps unless the user asked.
+
 EXAMPLE — open the VS Code Extensions panel (you can see the icon):
   click(x=22, y=286, reason="Extensions icon in the activity bar")
   → (only if that did nothing) find_element("Extensions") → click the result
@@ -89,6 +94,9 @@ If it is still missing, or the list looks wrong or empty, call screenshot() and 
 (click/type_text/press_keys with image-pixel coordinates).
 Batch confident steps (2-3 per response) when a step doesn't depend on the screen changing.
 Call done(summary) only after the latest element list (or a screenshot) confirms the task is complete.
+OPENING APPS: the element list shows only the current window. If the target app isn't open,
+open it from the Start menu: press_keys("win"), type_text("<app name>"), press_keys("enter"),
+then wait for the next element list. Never close, minimize or quit windows or apps unless the user asked.
 
 EXAMPLE — turn on Night light (list shows: e12 switch "Night light" [off]):
   toggle_element(id="e12", reason="Night light switch")
@@ -97,6 +105,10 @@ EXAMPLE — turn on Night light (list shows: e12 switch "Night light" [off]):
 EXAMPLE — type into Notepad (list shows: e2 textfield "Text editor"):
   type_into(id="e2", text="hello world")
   → next list shows the text in e2's value → done("Typed the line")
+
+EXAMPLE — "Open Notepad and type hello" (Notepad isn't open yet):
+  press_keys(keys="win"), type_text(text="Notepad"), press_keys(keys="enter")
+  → next list shows e1 textfield "Text editor" → type_into(id="e1", text="hello") → done("Typed hello in Notepad")
 """
 
 if sys.platform == "darwin":

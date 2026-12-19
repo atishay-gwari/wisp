@@ -25,7 +25,7 @@ else:
 load_dotenv(_ENV_PATH)
 
 # ---- Hotkey -----------------------------------------------------------
-HOTKEY = "<cmd>+<shift>+<space>" if sys.platform == "darwin" else "<ctrl>+<shift>+<space>"
+HOTKEY = "<cmd>+<shift>+<space>" if sys.platform == "darwin" else "<alt>+<space>"
 MOD_KEY = "command" if sys.platform == "darwin" else "ctrl"   # copy/paste shortcut modifier
 
 # ---- OpenRouter API ---------------------------------------------------
