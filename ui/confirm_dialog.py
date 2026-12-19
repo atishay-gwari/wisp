@@ -1,5 +1,7 @@
-# ui/confirm_dialog.py — Safe Mode confirm-before-act panel (PySide6)
-#
+# ui/confirm_dialog.py — Safe Mode confirm-before-act card (Space / S / Esc).
+# Used by: executor/runner.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
+
 # The overlay is click-through, so key events are polled on the worker
 # thread via the platform KeyWatcher (same approach as Esc cancellation):
 #   Space / Enter → confirm    S → skip    Esc → cancel task

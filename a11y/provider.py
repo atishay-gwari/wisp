@@ -1,5 +1,6 @@
-# a11y/provider.py — where Snapshots come from (agent-desktop primary, Windows UIA fallback)
-#
+# a11y/provider.py — chooses where snapshots come from: agent-desktop first, Windows UIA fallback.
+# Used by: main.py, executor/runner.py, executor/observer.py.
+
 # Providers share one interface:
 #   snapshot(app_hint) -> a11y.tree.Snapshot      (focused window, element bounds in screen px)
 #   act(element, action, text=None) -> dict       (headless action by ref; may raise A11yError)

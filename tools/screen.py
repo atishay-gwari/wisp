@@ -1,4 +1,5 @@
-# tools/screen.py — screenshot tool for the agent
+# tools/screen.py — the screenshot tool for the agent.
+# Used by: ai/loop.py, executor/dispatch.py, bench/run_bench.py.
 
 from core.capture import capture_screen as _capture
 

@@ -1,5 +1,6 @@
-# a11y/act.py — perform an action on an element id, accuracy first
-#
+# a11y/act.py — performs an action on an element id, trying headless UIA patterns before the real pointer.
+# Used by: executor/observer.py.
+
 # Headless (UIA-pattern, no mouse) actions are tried first when available; the real pointer
 # is the fallback.  A STALE_REF (the UI changed under us) triggers one re-snapshot and ONE
 # retry on the same-role/same-name element — never on a guess.

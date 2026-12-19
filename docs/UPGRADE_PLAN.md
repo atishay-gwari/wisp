@@ -140,7 +140,7 @@ Rules: move code first and improve it in a separate commit; old import paths kee
 - [x] R2 Split `ai/agent.py` into `prompts.py`, `llm.py`, `history.py`, `loop.py`
 - [x] R3 Split `executor/agent_runner.py` into `runner.py`, `dispatch.py`, `tooltip.py`
 - [x] R4 `ui/` folder for overlay, cursor, panels, dialogs (capture + app state stay in `core/`)
-- [ ] R5 Layer test (allowed imports) + 3-line header on every module
+- [x] R5 Layer test (allowed imports) + 3-line header on every module
 - [ ] R6 `docs/MAP.md`, rewrite `CLAUDE.md` + `ARCHITECTURE.md`; remove the temporary re-export files
 - [ ] Tag `refactor-done`, push
 

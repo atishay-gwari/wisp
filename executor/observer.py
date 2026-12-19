@@ -1,4 +1,5 @@
-# executor/observer.py — owns the a11y provider and the CURRENT element snapshot
+# executor/observer.py — owns the accessibility provider and the current element snapshot.
+# Used by: executor/dispatch.py, executor/runner.py.
 
 import logging
 from typing import Optional

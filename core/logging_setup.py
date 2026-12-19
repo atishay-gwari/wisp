@@ -1,5 +1,6 @@
-# core/logging_setup.py — console + rotating file logging
-#
+# core/logging_setup.py — console and rotating-file logging setup.
+# Used by: main.py.
+
 # Console output keeps the familiar "[HH:MM:SS] message" format.
 # A rotating file log lands in ./logs/app.log (dev) or
 # %APPDATA%/AssistantCursor/logs/app.log (packaged).

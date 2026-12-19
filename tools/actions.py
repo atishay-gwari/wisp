@@ -1,4 +1,5 @@
-# tools/actions.py — UI action tools (click, type, keys, scroll, drag)
+# tools/actions.py — UI action tools (click, type, keys, scroll, drag) via pyautogui.
+# Used by: a11y/act.py, executor/dispatch.py, bench/run_bench.py.
 
 import time
 import pyautogui

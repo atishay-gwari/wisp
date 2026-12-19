@@ -1,5 +1,6 @@
-# tools/uia.py — Windows UI Automation (cached fast path + capped pywinauto fallback)
-#                + optional grounding verification
+# tools/uia.py — Windows UI Automation lookup (cached fast path, pywinauto fallback) and grounding checks.
+# Used by: a11y/provider.py, executor/dispatch.py, bench/.
+# Rule: Windows-only (win32/pywinauto); it is one of the few modules allowed to import them.
 
 import base64
 import io

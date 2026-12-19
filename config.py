@@ -1,5 +1,7 @@
-# config.py — central settings for assistant-cursor
-#
+# config.py — all user-tunable settings; loads .env on import.
+# Used by: nearly every module (import config).
+# Rule: secrets (the API key) come from .env, never from source.
+
 # All user-tuneable values live here.
 # When running as a PyInstaller bundle the API key is read from
 #   %APPDATA%\AssistantCursor\.env  instead of the project .env.

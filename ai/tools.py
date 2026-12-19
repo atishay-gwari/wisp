@@ -1,5 +1,6 @@
-# ai/tools.py — the one table describing every agent tool; read by ai/agent, executor/agent_runner,
-# executor/observer and ui/confirm_dialog. Imports stdlib only.
+# ai/tools.py — the one table describing every agent tool (schema, label, voice, Safe Mode flags).
+# Used by: ai/coords.py, ai/llm.py, ai/loop.py, executor/dispatch.py, executor/observer.py, executor/runner.py, ui/confirm_dialog.py.
+# Rule: stdlib imports only, so any layer can import it.
 
 from dataclasses import dataclass
 from typing import Callable, Optional

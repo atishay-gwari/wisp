@@ -1,5 +1,7 @@
-# core/app_state.py — explicit application lifecycle FSM
-#
+# core/app_state.py — thread-safe application lifecycle state machine (AppFSM).
+# Used by: main.py.
+# Rule: change state only through AppFSM transitions; invalid ones are rejected.
+
 # Replaces the bare threading.Lock() approach in main.py.
 # Every state transition is validated; invalid transitions are silently
 # rejected and the caller can check the return value.

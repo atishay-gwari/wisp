@@ -1,4 +1,5 @@
-# ai/history.py — message-history upkeep (compression, screenshot pruning, element-list expiry); used by ai/loop.py
+# ai/history.py — message-history upkeep: compression, screenshot pruning, element-list expiry.
+# Used by: ai/loop.py.
 
 from typing import Optional
 

@@ -1,5 +1,6 @@
-# core/tts.py — text-to-speech step readout (optional, off by default)
-#
+# core/tts.py — optional text-to-speech readout of each step.
+# Used by: executor/runner.py.
+
 # pyttsx3 uses COM/SAPI on Windows which must be driven from a single
 # dedicated thread.  We keep one worker thread alive for the app lifetime
 # and feed it text via a queue.  "Latest wins" — if the user moves to the

@@ -1,4 +1,7 @@
-"""Windows implementation of the platform API (win32 / ctypes / psutil / pywinauto)."""
+# wisp_platform/windows.py — Windows implementation of the platform API (win32, ctypes, psutil, pywinauto).
+# Used by: wisp_platform/__init__.py (exposed as `plat`).
+# Rule: Windows calls live here (and win_acrylic.py, tools/uia.py); other code goes through `plat`.
+
 import ctypes
 import logging
 import threading

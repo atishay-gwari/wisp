@@ -1,5 +1,6 @@
-# ai/agent.py — compatibility shim: re-exports the public API for older imports.
-# The code lives in ai/loop.py, llm.py, history.py, prompts.py, coords.py (patch THOSE, not this).
+# ai/agent.py — compatibility shim that re-exports the agent API under the old import path.
+# Used by: executor/runner.py, bench/run_bench.py.
+# Rule: patch ai/loop.py, llm.py, history.py, prompts.py or coords.py, not this shim.
 
 from ai.loop import run_agent, _args_summary
 from ai.prompts import SYSTEM_PROMPT, SYSTEM_PROMPT_ELEMENTS

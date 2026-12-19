@@ -1,5 +1,7 @@
-# ui/panel.py — floating translucent rounded panel base (PySide6)
-#
+# ui/panel.py — base class for the floating translucent rounded panels.
+# Used by: ui/confirm_dialog.py, ui/input_dialog.py, ui/loading.py, ui/overlay.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
+
 # A frameless, always-on-top window that paints its own semi-transparent
 # rounded-rect background.  We deliberately do NOT use the Windows acrylic
 # API: it composites blur over the full rectangular HWND and is not clipped

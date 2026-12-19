@@ -1,5 +1,7 @@
-# ui/overlay.py — fullscreen transparent click-through overlay (PySide6)
-#
+# ui/overlay.py — fullscreen click-through window that paints the cursor, bursts and tooltips.
+# Used by: main.py, executor/runner.py, ui/confirm_dialog.py, ui/cursor.py, ui/loading.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
+
 # One frameless, translucent, always-on-top, click-through window spanning
 # the whole virtual desktop.  It paints a registry of "layers" (cursor,
 # tooltip, hotkey flash) with antialiased QPainter — crisp at any DPI.

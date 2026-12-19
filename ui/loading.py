@@ -1,4 +1,6 @@
-# ui/loading.py — top-center frosted HUD pill spinner (PySide6)
+# ui/loading.py — top-center HUD pill with spinner and step badge.
+# Used by: main.py, executor/runner.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
 
 from typing import Optional
 

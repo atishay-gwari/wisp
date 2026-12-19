@@ -1,4 +1,6 @@
-# executor/runner.py — AgentRunner: per-step cursor animation, Safe Mode, voice, Esc/F9; used by main.py and bench/run_bench.py
+# executor/runner.py — AgentRunner: per-step cursor animation, Safe Mode confirms, voice, Esc and F9 handling.
+# Used by: executor/agent_runner.py (re-export), used by main.py and bench/run_bench.py.
+# Rule: Esc is the safety stop and must always cancel the running task.
 
 import logging
 import threading

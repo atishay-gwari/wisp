@@ -1,5 +1,7 @@
-# ui/cursor.py — the assistant's glowing cursor (PySide6)
-#
+# ui/cursor.py — the assistant's animated glowing cursor.
+# Used by: main.py, executor/runner.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
+
 # A brand-new synthetic cursor (not the OS pointer) that glides to each
 # target and pulses while idle.  Drawn as an antialiased layer on the
 # fullscreen overlay.  The real OS click is still issued by tools/actions.py

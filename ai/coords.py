@@ -1,4 +1,6 @@
-# ai/coords.py — model(image) <-> screen coordinate conversion at the tool boundary; used by ai/loop.py
+# ai/coords.py — converts model (image) coordinates to screen pixels at the tool boundary and back.
+# Used by: ai/loop.py.
+# Rule: the model works only in image coordinates; screen pixels exist only after this conversion.
 
 from core.capture import coord_space
 from ai import tools as registry

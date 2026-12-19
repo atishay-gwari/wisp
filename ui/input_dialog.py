@@ -1,4 +1,6 @@
-# ui/input_dialog.py — macOS Spotlight-style frosted input (PySide6)
+# ui/input_dialog.py — Spotlight-style frosted text input for the user's goal.
+# Used by: main.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
 
 import threading
 from typing import Optional

@@ -1,4 +1,6 @@
-# ui/tooltip.py — the hand-drawn tooltip card shown beside the cursor; used by executor/runner.py
+# ui/tooltip.py — draws the tooltip card shown beside the cursor.
+# Used by: executor/runner.py.
+# Rule: touch Qt objects only on the main thread (overlay.run_on_main).
 
 import config
 from wisp_platform import plat

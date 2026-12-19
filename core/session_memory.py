@@ -1,5 +1,6 @@
-# core/session_memory.py — build a context prefix from past sessions
-#
+# core/session_memory.py — builds a context prefix for the agent from past sessions.
+# Used by: executor/runner.py.
+
 # Reads sessions.json and produces a short paragraph that gets prepended
 # to the agent's first user message.  This makes the agent feel smarter
 # across repeated use without any expensive embeddings or RAG pipeline.

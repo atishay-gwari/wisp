@@ -1,5 +1,7 @@
-# wisp_platform/win_acrylic.py — enable Windows acrylic / blur-behind on a window
-#
+# wisp_platform/win_acrylic.py — enables Windows acrylic / blur-behind on a window.
+# Used by: wisp_platform/windows.py.
+# Rule: Windows-only (ctypes.windll); call it through `plat`, not directly.
+
 # Uses the undocumented SetWindowCompositionAttribute API (present since
 # Windows 10) to give a frosted-glass backdrop behind a frameless window.
 # Fails silently on unsupported systems — the panel just shows its own

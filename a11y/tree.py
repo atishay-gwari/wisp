@@ -1,5 +1,7 @@
-# a11y/tree.py — normalised accessibility snapshot + the compact text the model reads
-#
+# a11y/tree.py — normalised accessibility snapshot and the compact element text the model reads.
+# Used by: a11y/act.py, a11y/provider.py, executor/observer.py.
+# Rule: password/secret fields never reach the model; bounds here are screen pixels.
+
 # Both backends (agent-desktop MCP, Windows UIA fallback) are converted into the same
 # Snapshot of Elements.  The model sees only short ids ("e12"); refs and bounds stay
 # on the Python side.  Bounds are SCREEN pixels (never image coordinates).

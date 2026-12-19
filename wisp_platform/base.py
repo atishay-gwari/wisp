@@ -1,4 +1,6 @@
-"""Platform contract: every OS module (windows.py, later mac.py) exposes these names."""
+# wisp_platform/base.py — platform contract: the names every OS module (windows.py, later mac.py) must expose.
+# Used by: wisp_platform/windows.py.
+
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
 

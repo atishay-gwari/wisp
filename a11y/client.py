@@ -1,5 +1,6 @@
-# a11y/client.py — agent-desktop accessibility client (Phase 2 proof of concept)
-#
+# a11y/client.py — agent-desktop accessibility client (in-process FFI and MCP subprocess transports).
+# Used by: a11y/__init__.py, a11y/act.py, a11y/provider.py, a11y/tree.py.
+
 # agent-desktop (vercel-labs, v1.4.1) is a native accessibility-tree reader, not a model.
 # Wisp needs per step: interactive elements with refs AND screen bounds, then actions by ref.
 # Two long-lived transports implement the same interface:

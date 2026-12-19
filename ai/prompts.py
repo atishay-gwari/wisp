@@ -1,4 +1,5 @@
-# ai/prompts.py — system prompts for legacy (pixel) and element mode; used by ai/loop.py
+# ai/prompts.py — system prompts for pixel (legacy) mode and element mode.
+# Used by: ai/loop.py.
 
 SYSTEM_PROMPT = """\
 You are an AI agent controlling a Windows desktop to help the user complete UI tasks.

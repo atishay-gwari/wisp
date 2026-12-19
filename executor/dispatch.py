@@ -1,4 +1,5 @@
-# executor/dispatch.py — routes a tool name to the function in tools/ or the Observer that runs it; used by executor/runner.py
+# executor/dispatch.py — routes a tool name to the function in tools/ or the Observer that runs it.
+# Used by: executor/runner.py.
 
 from typing import Optional
 

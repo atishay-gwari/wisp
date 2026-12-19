@@ -1,4 +1,5 @@
-# ai/llm.py — OpenRouter client, tool schemas offered to the model, retry + model fallback chain; used by ai/loop.py
+# ai/llm.py — OpenRouter client, tool schemas offered to the model, retry and model fallback chain.
+# Used by: ai/loop.py, bench/run_bench.py.
 
 import time
 from typing import Optional

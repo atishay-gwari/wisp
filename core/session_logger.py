@@ -1,4 +1,5 @@
-# core/session_logger.py — append-only JSON log of completed sessions
+# core/session_logger.py — append-only JSON log of completed sessions (sessions.json).
+# Used by: main.py.
 
 import json
 import os

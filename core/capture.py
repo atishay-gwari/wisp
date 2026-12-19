@@ -1,4 +1,7 @@
-# core/capture.py — screen capture
+# core/capture.py — screenshot capture, JPEG encoding for the model, and the image<->screen CoordSpace.
+# Used by: main.py, ai/coords.py, ai/loop.py, executor/observer.py, tools/screen.py, tools/uia.py.
+# Rule: image pixels (what the model sees) and screen pixels (what the OS uses) never mix; convert via coord_space.
+
 # Captures the monitor that currently contains the mouse cursor.
 # Images are resized to ≤1280px wide and saved as JPEG at 85% quality
 # to keep payloads ~150 KB instead of multi-megabyte PNGs.

@@ -1,4 +1,6 @@
-# context/detector.py — detect the active foreground window
+# context/detector.py — detects the active app, domain, selected text and browser URL.
+# Used by: main.py, ai/loop.py, bench/run_bench.py.
+# Rule: OS calls go through wisp_platform (plat), never win32 directly.
 
 import time
 from dataclasses import dataclass, field

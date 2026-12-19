@@ -1,5 +1,7 @@
-# main.py — entry point for Assistant Cursor
-#
+# main.py — entry point: hotkey listener, state machine and the capture -> input -> agent pipeline.
+# Used by: entry point (python main.py).
+# Rule: Qt runs on the main thread; each activation's pipeline runs on its own worker thread.
+
 # Threading model:
 #   Main thread   → Overlay (PySide6 / Qt event loop)
 #   bg_thread     → HotkeyListener (always running)
