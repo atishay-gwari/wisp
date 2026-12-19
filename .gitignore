@@ -69,3 +69,7 @@ ehthumbs.db
 
 # --- Downloaded native libraries (agent-desktop FFI) ---------------------------
 vendor/
+
+# bench output (local timing data)
+bench/results*.csv
+bench/_dry.csv
