@@ -1,6 +1,17 @@
 # ai/prompts.py — system prompts for pixel (legacy) mode and element mode.
 # Used by: ai/loop.py.
 
+import sys
+
+_MAC_NOTE = ("This is macOS: use cmd (not ctrl) for shortcuts, "
+             "e.g. cmd+c, cmd+space opens Spotlight.\n")
+
+
+def platform_note(platform: str) -> str:
+    """One extra line appended to both prompts on macOS; empty elsewhere (Windows text unchanged)."""
+    return _MAC_NOTE if platform == "darwin" else ""
+
+
 SYSTEM_PROMPT = """\
 You are an AI agent controlling a Windows desktop to help the user complete UI tasks.
 You can SEE the screen (a screenshot is provided) and you ACT by calling tools.
@@ -87,3 +98,8 @@ EXAMPLE — type into Notepad (list shows: e2 textfield "Text editor"):
   type_into(id="e2", text="hello world")
   → next list shows the text in e2's value → done("Typed the line")
 """
+
+if sys.platform == "darwin":
+    SYSTEM_PROMPT = SYSTEM_PROMPT.replace("a Windows desktop", "a desktop")
+SYSTEM_PROMPT += platform_note(sys.platform)
+SYSTEM_PROMPT_ELEMENTS += platform_note(sys.platform)

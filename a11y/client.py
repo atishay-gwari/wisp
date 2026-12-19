@@ -324,15 +324,48 @@ def _npm_exe_candidates() -> list:
                          f"agent-desktop-win32-{arch}.exe")]
 
 
+_MAC_NODE_ROOTS = ("/opt/homebrew/lib/node_modules", "/usr/local/lib/node_modules")
+_npm_root_cache: Optional[str] = None
+
+
+def _npm_global_root() -> Optional[str]:
+    """`npm root -g`, cached; None if npm is missing or fails."""
+    global _npm_root_cache
+    if _npm_root_cache is None:
+        _npm_root_cache = ""
+        npm = shutil.which("npm")
+        if npm:
+            try:
+                out = subprocess.run([npm, "root", "-g"], capture_output=True, text=True,
+                                     timeout=5).stdout.strip()
+                _npm_root_cache = out
+            except Exception as e:      # noqa: BLE001 - npm absent/slow: just try other places
+                log.debug("npm root -g failed: %s", e)
+    return _npm_root_cache or None
+
+
+def _mac_exe_candidates() -> list:
+    """Where `npm i -g agent-desktop` puts the native macOS binary (bin/agent-desktop-darwin-<arch>)."""
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    roots = [r for r in (_npm_global_root(), *_MAC_NODE_ROOTS) if r]
+    return [os.path.join(r, "agent-desktop", "bin", f"agent-desktop-darwin-{arch}")
+            for r in roots]
+
+
 def find_exe() -> Optional[str]:
-    """config.AGENT_DESKTOP_EXE -> npm global install (Windows) -> PATH."""
+    """config.AGENT_DESKTOP_EXE -> npm global install (Windows / macOS) -> PATH."""
     configured = getattr(config, "AGENT_DESKTOP_EXE", None)
     if configured:
         return configured
     if sys.platform == "win32":
-        for path in _npm_exe_candidates():
-            if os.path.exists(path):
-                return path
+        candidates = _npm_exe_candidates()
+    elif sys.platform == "darwin":
+        candidates = _mac_exe_candidates()
+    else:
+        candidates = []
+    for path in candidates:
+        if os.path.exists(path):
+            return path
     return shutil.which("agent-desktop")
 
 
@@ -542,6 +575,8 @@ def make_client(transport: Optional[str] = None) -> A11yClient:
     snapshot has no include-bounds parameter).  If the exe is missing, falls back to FFI
     (refs only; callers must handle bounds=None)."""
     mode = (transport or getattr(config, "A11Y_TRANSPORT", "auto") or "auto").lower()
+    if sys.platform == "darwin" and mode in ("auto", "ffi") and not getattr(config, "AGENT_DESKTOP_LIB", None):
+        mode = "mcp"            # the FFI client is Windows-only unless a dylib path is configured
     if mode == "ffi":
         return FfiClient()
     if mode == "mcp":

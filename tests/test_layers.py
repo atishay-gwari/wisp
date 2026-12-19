@@ -162,6 +162,28 @@ def test_rule7_allowed_set_has_no_dead_entries():
         assert uses, f"{rel} is in WINDOWS_ALLOWED but uses no Windows API — remove it from the list"
 
 
+_MAC_TOPS = ("AppKit", "Quartz", "objc", "ApplicationServices", "Foundation", "Cocoa")
+
+
+def test_rule8_macos_apis_only_in_wisp_platform_mac():
+    rule = "AppKit / Quartz / objc / ApplicationServices only in wisp_platform/mac.py"
+    found = []
+    for path in FILES:
+        rel = _rel(path)
+        if rel == "wisp_platform/mac.py":
+            continue
+        for lineno, mod in _imports(path):
+            if _top(mod) in _MAC_TOPS:
+                found.append(f"{rel}:{lineno} imports '{mod}' — breaks rule: {rule}")
+    _assert_clean(found)
+
+
+def test_rule8_mac_module_has_no_windows_apis():
+    path = ROOT / "wisp_platform/mac.py"
+    bad = [m for _, m in _imports(path) if _top(m) in _WINDOWS_TOPS]
+    assert not bad and not _windll_uses(path), f"mac.py must not use Windows APIs: {bad}"
+
+
 # Non-empty package __init__ files keep their existing one-line comment/docstring.
 _INIT_EXEMPT = {"a11y/__init__.py", "ui/__init__.py", "wisp_platform/__init__.py"}
 

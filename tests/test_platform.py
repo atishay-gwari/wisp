@@ -41,7 +41,7 @@ def test_selected_module_conforms():
     assert callable(w.start) and callable(w.stop)
 
 
-@pytest.mark.parametrize("name", ["darwin", "linux", "freebsd"])
+@pytest.mark.parametrize("name", ["linux", "freebsd"])
 def test_selector_rejects_other_platforms(name):
     with pytest.raises(ImportError) as e:
         wisp_platform._select(name)
@@ -49,10 +49,10 @@ def test_selector_rejects_other_platforms(name):
 
 
 def test_selector_import_raises_when_platform_patched(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "platform", "linux")
     saved = sys.modules.pop("wisp_platform")
     try:
-        with pytest.raises(ImportError, match="Phase 5"):
+        with pytest.raises(ImportError, match="Unsupported platform"):
             importlib.import_module("wisp_platform")
     finally:
         sys.modules["wisp_platform"] = saved

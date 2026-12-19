@@ -1,6 +1,7 @@
 # tools/actions.py — UI action tools (click, type, keys, scroll, drag) via pyautogui.
 # Used by: a11y/act.py, executor/dispatch.py, bench/run_bench.py.
 
+import sys
 import time
 import pyautogui
 import pyperclip
@@ -12,6 +13,10 @@ pyautogui.PAUSE = 0.05
 
 # Aliases the model might send for the Windows key
 _WIN_ALIASES = {"win", "winkey", "windows", "super", "meta", "cmd"}
+
+
+# pyautogui's name for that key: "win" on Windows, "command" on macOS
+_SUPER_KEY = "command" if sys.platform == "darwin" else "win"
 
 
 def click(x: int, y: int) -> dict:
@@ -47,7 +52,7 @@ def type_text(text: str) -> dict:
             saved = ""
         pyperclip.copy(text)
         time.sleep(config.PASTE_DELAY)
-        pyautogui.hotkey("ctrl", "v")
+        pyautogui.hotkey(config.MOD_KEY, "v")
         time.sleep(config.PASTE_DELAY)
         try:
             pyperclip.copy(saved)
@@ -68,7 +73,7 @@ def press_keys(keys: str) -> dict:
     try:
         parts = [k.strip().lower() for k in keys.replace("-", "+").split("+")]
         # Normalize Windows key aliases to what pyautogui expects
-        parts = ["win" if p in _WIN_ALIASES else p for p in parts]
+        parts = [_SUPER_KEY if p in _WIN_ALIASES else p for p in parts]
         pyautogui.hotkey(*parts)
         return {"ok": True, "action": f"pressed {keys}"}
     except Exception as e:

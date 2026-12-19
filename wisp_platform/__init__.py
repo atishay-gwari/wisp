@@ -7,9 +7,10 @@ def _select(platform: str):
         from wisp_platform import windows
         return windows
     if platform == "darwin":
-        raise ImportError("macOS support arrives in Phase 5 (wisp_platform/mac.py)")
+        from wisp_platform import mac
+        return mac
     raise ImportError(f"Unsupported platform {platform!r}: Wisp supports Windows "
-                      f"now and macOS in Phase 5 (wisp_platform/mac.py)")
+                      f"and macOS (wisp_platform/windows.py, mac.py)")
 
 
 plat = _select(sys.platform)

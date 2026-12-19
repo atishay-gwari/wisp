@@ -36,6 +36,7 @@ from ui.overlay        import Overlay
 from ui.cursor         import AssistantCursor
 from ui.loading        import LoadingSpinner
 from core.session_logger import log_session
+from wisp_platform import plat
 from context.detector    import detect as detect_context
 from executor.runner import AgentRunner
 
@@ -244,6 +245,39 @@ def main():
     overlay.start()
 
 
+_PERMISSION_PANES = {
+    "accessibility": "Accessibility",
+    "screen_recording": "Screen Recording",
+}
+
+
+def _missing_permission_message(perms: dict) -> str:
+    """'' when everything is granted, else the exact System Settings pane(s) to open."""
+    missing = [label for key, label in _PERMISSION_PANES.items() if not perms.get(key, True)]
+    if not missing:
+        return ""
+    return ("Wisp needs permission: System Settings \u2192 Privacy & Security \u2192 "
+            + " / ".join(missing) + " \u2192 enable it for this app (then restart Wisp)")
+
+
+def _prepare_platform():
+    """Runs on the Qt main thread once the overlay exists (no-op on Windows)."""
+    prepare = getattr(plat, "prepare_app", None)
+    if prepare:
+        try:
+            prepare(overlay.app, overlay.window)
+        except Exception as e:      # noqa: BLE001 - cosmetic; never block startup
+            _logger.warning("prepare_app failed: %s", e)
+
+
+def _permission_problem() -> str:
+    check = getattr(plat, "permissions", None)
+    msg = _missing_permission_message(check()) if check else ""
+    if msg:
+        _logger.warning(msg)
+    return msg
+
+
 def _warm_a11y():
     try:
         from a11y.provider import get_provider
@@ -260,11 +294,15 @@ if __name__ == "__main__":
     def _init():
         global cursor, spinner
         overlay.wait_ready()
+        overlay.run_on_main(_prepare_platform)
         cursor  = AssistantCursor(overlay)
         spinner = LoadingSpinner(overlay)
         threading.Thread(target=_warm_a11y, daemon=True, name="a11y-init").start()
 
-        if not config.OPENROUTER_API_KEY:
+        perm_msg = _permission_problem()
+        if perm_msg:
+            overlay.show_toast(perm_msg, color="#F9A825", duration_ms=10000)
+        elif not config.OPENROUTER_API_KEY:
             overlay.show_toast(
                 "OPENROUTER_API_KEY not set — see terminal for details",
                 color="#FF5555", duration_ms=6000,

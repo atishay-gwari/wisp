@@ -9,7 +9,7 @@ import config
 from wisp_platform import plat
 
 _OWN_TITLES    = {"assistant-cursor-overlay"}
-_OWN_PROC_NAME = "python.exe"
+_OWN_PROC_NAMES = {"python.exe", "python", "python3"}   # the bare names are the macOS ones
 
 APP_NAMES = {
     "chrome.exe":   "Google Chrome",
@@ -65,7 +65,7 @@ def detect() -> ContextInfo:
                     return None
                 proc_name = app.process_name.lower()
                 # Skip our own Python process regardless of window title
-                if proc_name == _OWN_PROC_NAME:
+                if proc_name in _OWN_PROC_NAMES:
                     return None
                 app_name = APP_NAMES.get(proc_name, app.process_name.replace(".exe", ""))
                 domain = _classify_domain(proc_name, title)
@@ -104,7 +104,7 @@ _MAX_SELECTION_CHARS = 500
 def _get_selected_text() -> str:
     """
     Best-effort capture of the user's current selection via simulated
-    Ctrl+C, with clipboard save/restore.  Returns "" on any failure.
+    Ctrl+C (Cmd+C on macOS), with clipboard save/restore.  Returns "" on any failure.
     """
     if not config.CONTEXT_SELECTION_ENABLED:
         return ""
@@ -118,7 +118,7 @@ def _get_selected_text() -> str:
             saved = ""
 
         pyperclip.copy("")           # sentinel: empty means nothing copied
-        pyautogui.hotkey("ctrl", "c")
+        pyautogui.hotkey(config.MOD_KEY, "c")
         time.sleep(0.15)
         selection = pyperclip.paste()
 

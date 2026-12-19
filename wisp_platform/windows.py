@@ -112,6 +112,14 @@ def enable_blur(widget: Any, tint: Optional[int] = None) -> bool:
     return enable_acrylic(hwnd) if tint is None else enable_acrylic(hwnd, tint)
 
 
+def prepare_app(qt_app: Any = None, overlay_widget: Any = None) -> None:
+    """Nothing to do on Windows (macOS hides the Dock icon here)."""
+
+
+def permissions() -> dict:
+    return {"accessibility": True, "screen_recording": True}
+
+
 def _key_down(vk: int) -> bool:
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 

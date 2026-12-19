@@ -3,11 +3,14 @@ openai>=1.30,<2
 pynput>=1.7.6,<2
 mss>=9.0.1,<10
 Pillow>=10.0,<12
-pywin32>=306,<400
+pywin32>=306,<400; sys_platform == "win32"
 psutil>=5.9,<7
 python-dotenv>=1.0,<2
 pyautogui>=0.9.54,<0.10
-pywinauto>=0.6.9,<0.7
+pywinauto>=0.6.9,<0.7; sys_platform == "win32"
 pyperclip>=1.8.2,<2
 pyttsx3>=2.90,<3
 pyinstaller>=6.0,<7
+pyobjc-framework-Quartz>=10.3,<12; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10.3,<12; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10.3,<12; sys_platform == "darwin"

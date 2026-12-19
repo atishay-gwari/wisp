@@ -25,7 +25,8 @@ else:
 load_dotenv(_ENV_PATH)
 
 # ---- Hotkey -----------------------------------------------------------
-HOTKEY = "<ctrl>+<shift>+<space>"
+HOTKEY = "<cmd>+<shift>+<space>" if sys.platform == "darwin" else "<ctrl>+<shift>+<space>"
+MOD_KEY = "command" if sys.platform == "darwin" else "ctrl"   # copy/paste shortcut modifier
 
 # ---- OpenRouter API ---------------------------------------------------
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")

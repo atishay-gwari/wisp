@@ -1,5 +1,5 @@
 # wisp_platform/base.py — platform contract: the names every OS module (windows.py, later mac.py) must expose.
-# Used by: wisp_platform/windows.py.
+# Used by: wisp_platform/windows.py, wisp_platform/mac.py.
 
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
@@ -36,6 +36,9 @@ class PlatformAPI(Protocol):
     def browser_url(self, handle: Any) -> str: ...
     def bring_to_front(self, widget: Any) -> None: ...
     def enable_blur(self, widget: Any, tint: Optional[int] = None) -> bool: ...
+    # Optional (call through getattr; Windows: no-op / all True):
+    #   prepare_app(qt_app, overlay_widget=None) -> None
+    #   permissions() -> {"accessibility": bool, "screen_recording": bool}
 
 
 API_NAMES = ("virtual_screen", "primary_size", "cursor_pos", "foreground_app",

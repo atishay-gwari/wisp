@@ -1,5 +1,5 @@
 # wisp_platform/_pynput_keys.py — pynput-based KeyWatcher for macOS (edge-triggered via a pressed set).
-# Used by: nothing yet; macOS support arrives in Phase 5.
+# Used by: wisp_platform/mac.py.
 
 import logging
 from typing import Callable
