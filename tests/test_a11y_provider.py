@@ -157,6 +157,7 @@ def test_act_uses_ref_and_requires_one():
 
 # ---------------------------------------------------------------- UIA provider
 
+@pytest.mark.skipif(sys.platform != "win32", reason="tools/uia.py needs pywin32")
 def test_uia_provider_uses_collect_with_extra_types(monkeypatch):
     from tools import uia
     seen = {}
@@ -176,6 +177,7 @@ def test_uia_provider_uses_collect_with_extra_types(monkeypatch):
     assert e.value.code == "NOT_SUPPORTED"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="tools/uia.py needs pywin32")
 def test_uia_provider_own_window_switches_to_hint(monkeypatch):
     from tools import uia
     monkeypatch.setattr(uia, "_focused_hwnd", lambda: 1)

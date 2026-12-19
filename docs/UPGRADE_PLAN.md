@@ -145,12 +145,12 @@ Rules: move code first and improve it in a separate commit; old import paths kee
 - [x] Tag `refactor-done`, push
 
 ### Phase 5: macOS
-- [ ] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check)
-- [ ] 5.2 `requirements-mac.txt`
-- [ ] 5.3 Cmd+Shift+Space hotkey on macOS
-- [ ] 5.4 Tests with mocked pyobjc
-- [ ] 5.5 `docs/MAC_TESTING.md`
-- [ ] Tag `phase-5-done`, push · [ ] user verified on a Mac
+- [x] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check, accessory app, overlay level)
+- [x] 5.2 `requirements-mac.txt` + platform markers in `requirements.txt` / `environment.yml`
+- [x] 5.3 Cmd+Shift+Space hotkey, Cmd copy/paste, macOS prompt line, darwin agent-desktop binary
+- [x] 5.4 Tests with mocked pyobjc (479 passing on Windows)
+- [x] 5.5 `docs/MAC_TESTING.md`, read-only `bench/mac_probe.py`, Mac bench tasks (textedit, finder; nightshift opt-in)
+- [x] Tag `phase-5-done`, push · [ ] user verified on a Mac
 
 ### Phase 6: Cleanup
 - [ ] 6.1 Remove `tools/uia.py` (if Phase 3 shipped); update CLAUDE.md, ARCHITECTURE.md, README.md
@@ -187,4 +187,5 @@ Rules: move code first and improve it in a separate commit; old import paths kee
 - 2026-12-19: Phase 4: on Windows, Esc/F9 and Safe Mode keys keep the proven GetAsyncKeyState polling behind the `KeyWatcher` interface (Esc is the safety stop); the pynput watcher is for macOS only. Left for Phase 5: Cmd+C in selected-text capture, `wisp_platform` in build hidden imports, Helvetica Neue font fallback.
 - 2026-12-19: User asked for a refactor so humans and agents can follow the code easily; added Phase 4.5 before Phase 5.
 - 2026-12-19: Phase 4.5 done: 442 tests. ai/agent.py and executor/agent_runner.py removed; bench loads old tags through `import_first` (new path, then old) so Phase 7 still works.
+- 2026-12-19: Phase 5 written on Windows, never run on a Mac. 12 assumptions listed in docs/MAC_TESTING.md (agent-desktop app names, screen origin, Retina scale, overlay level, hotkey permissions...). Night Shift bench task is opt-in: no public API, toggles a real setting.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

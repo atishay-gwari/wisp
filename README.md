@@ -42,6 +42,8 @@ python main.py
 Press **Ctrl+Shift+Space** over any app, type your goal, hit Enter.
 `F9` pause/resume · `Esc` cancel.
 
+macOS (untested): see [docs/MAC_TESTING.md](docs/MAC_TESTING.md).
+
 ## Configuration
 
 All settings live in [`config.py`](config.py): hotkey, model + fallbacks,

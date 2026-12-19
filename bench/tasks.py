@@ -16,6 +16,7 @@ Hook contract (called by bench.run_bench for each run):
 from __future__ import annotations
 
 import os
+import sys
 import time
 from typing import Callable, Optional
 
@@ -379,14 +380,31 @@ TASK_FACTORIES = {
     "nightlight": NightLightTask,
     "explorer": ExplorerTask,
 }
-ALL_TASKS = list(TASK_FACTORIES)
+ALL_TASKS = list(TASK_FACTORIES)          # the Windows set; see default_task_names() for the host OS
 
 
-def build_live_tasks(names: list[str]) -> list[Task]:
-    unknown = [n for n in names if n not in TASK_FACTORIES]
+def mac_tables() -> tuple[dict, list]:
+    """(factories, default names) of the macOS tasks. Imported lazily (it imports this module)."""
+    from bench import tasks_mac
+    return tasks_mac.MAC_FACTORIES, tasks_mac.MAC_DEFAULT
+
+
+def task_table(platform: Optional[str] = None) -> dict:
+    """name -> factory for the host OS (``sys.platform`` unless given)."""
+    return dict(mac_tables()[0]) if (platform or sys.platform) == "darwin" else dict(TASK_FACTORIES)
+
+
+def default_task_names(platform: Optional[str] = None) -> list[str]:
+    return list(mac_tables()[1]) if (platform or sys.platform) == "darwin" else list(ALL_TASKS)
+
+
+def build_live_tasks(names: list[str], force: bool = False, platform: Optional[str] = None) -> list[Task]:
+    table = task_table(platform)
+    unknown = [n for n in names if n not in table]
     if unknown:
-        raise ValueError(f"unknown task(s): {unknown}; choose from {ALL_TASKS}")
-    return [TASK_FACTORIES[n]() for n in names]
+        raise ValueError(f"unknown task(s): {unknown}; choose from {list(table)}")
+    return [table[n](force=force) if getattr(table[n], "accepts_force", False) else table[n]()
+            for n in names]
 
 
 class FakeTask(Task):
@@ -414,7 +432,20 @@ class FakeTask(Task):
 
 
 def build_fake_tasks(names: list[str], log: list) -> list[Task]:
-    unknown = [n for n in names if n not in TASK_FACTORIES]
+    """Dry-run tasks. Windows names -> FakeTask; macOS names -> the REAL mac task classes driven
+    by an in-memory fake osascript world (so their precheck/check/cleanup logic is exercised)."""
+    mac_names = mac_tables()[0]
+    unknown = [n for n in names if n not in TASK_FACTORIES and n not in mac_names]
     if unknown:
-        raise ValueError(f"unknown task(s): {unknown}; choose from {ALL_TASKS}")
-    return [FakeTask(n, log) for n in names]
+        raise ValueError(f"unknown task(s): {unknown}; choose from "
+                         f"{list(TASK_FACTORIES) + list(mac_names)}")
+    world = None
+    out: list[Task] = []
+    for n in names:
+        if n in TASK_FACTORIES:
+            out.append(FakeTask(n, log))
+        else:
+            from bench.fakes import FakeMacWorld, SimulatedMacTask
+            world = world or FakeMacWorld()
+            out.append(SimulatedMacTask(n, world, log))
+    return out

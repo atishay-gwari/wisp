@@ -390,6 +390,8 @@ def test_find_exe_resolution_order(monkeypatch, tmp_path):
     monkeypatch.setattr(c.shutil, "which", lambda n: "/usr/bin/agent-desktop")
     assert c.find_exe() == "/usr/bin/agent-desktop"
     monkeypatch.setattr(c.sys, "platform", "darwin")
+    monkeypatch.setattr(c, "_npm_global_root", lambda: None)       # a real Mac may have it installed
+    monkeypatch.setattr(c, "_MAC_NODE_ROOTS", ())
     monkeypatch.setattr(c.shutil, "which", lambda n: None)
     assert c.find_exe() is None
     assert not hasattr(c, "DEFAULT_EXE")

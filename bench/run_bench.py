@@ -1,7 +1,8 @@
 """Wisp timing harness.
 
     python -m bench.run_bench --wisp-root PATH --label NAME --runs 2 \
-        [--tasks notepad,nightlight,explorer] [--out bench/results.csv] [--dry-run]
+        [--tasks notepad,nightlight,explorer | textedit,finder[,nightshift]] [--force]
+        [--out bench/results.csv] [--dry-run]
     python -m bench.run_bench --compare a.csv:labelA b.csv:labelB
 
 LIVE mode really drives the mouse/keyboard. --dry-run swaps in fakes for every
@@ -138,7 +139,11 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
     import io
     import tools.actions as t_actions
     import tools.screen as t_screen
-    import tools.uia as t_uia
+    try:
+        import tools.uia as t_uia
+    except ImportError:                      # macOS: no pywin32; dispatch carries a stub
+        import executor.dispatch as _dispatch
+        t_uia = _dispatch.t_uia
 
     cfg = wisp.config
     for name in ("ANIMATION_DURATION_MS", "CLICK_SETTLE_SEC", "DONE_DWELL_SEC"):
@@ -427,7 +432,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--wisp-root", default=str(REPO_ROOT))
     p.add_argument("--label", default="run")
     p.add_argument("--runs", type=int, default=2)
-    p.add_argument("--tasks", default=",".join(tasks_mod.ALL_TASKS))
+    p.add_argument("--tasks", default=",".join(tasks_mod.default_task_names()),
+                   help="default depends on the OS (Windows: notepad,nightlight,explorer; "
+                        "macOS: textedit,finder; nightshift is opt-in)")
+    p.add_argument("--force", action="store_true",
+                   help="macOS textedit: run even if TextEdit already has documents "
+                        "(only documents containing the run token are ever closed)")
     p.add_argument("--out", default=None)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--verbose", action="store_true")
@@ -454,7 +464,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             settle = 0.0
             print(f"DRY RUN: no real input, windows, Settings or network. commit={commit}")
         else:
-            tasks = tasks_mod.build_live_tasks(names)
+            tasks = tasks_mod.build_live_tasks(names, force=args.force)
             settle = INTER_TASK_SLEEP
             countdown(5)
         rows = run_bench(wisp, counter, tasks, args.runs, args.label, commit,

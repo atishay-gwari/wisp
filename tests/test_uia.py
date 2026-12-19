@@ -1,7 +1,11 @@
 """Offline tests for tools/uia.py — no real windows, no COM."""
+import sys
 from types import SimpleNamespace as NS
 
 import pytest
+
+if sys.platform != "win32":      # tools/uia.py imports pywin32 at module level
+    pytest.skip("Windows-only: tools/uia.py needs pywin32", allow_module_level=True)
 
 import config
 import tools.uia as uia

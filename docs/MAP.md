@@ -21,6 +21,7 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | change Windows or macOS specifics (screen size, keys, blur, active window) | `wisp_platform/` | `wisp_platform/windows.py`, `wisp_platform/base.py` |
 | change screenshot capture or coordinate mapping | `core/capture.py` | `ai/coords.py` |
 | change a setting or default | `config.py` | `.env.example` for secrets |
+| test on macOS | `docs/MAC_TESTING.md` | `bench/mac_probe.py`, `bench/tasks_mac.py` |
 | change the benchmark | `bench/run_bench.py`, `bench/tasks.py` | `bench/README.md` |
 
 ## Tests

@@ -22,6 +22,10 @@ python -m bench.run_bench --wisp-root <checkout> --label <name> --runs 2 \
 - Cleanup only closes/terminates things the run created (new notepad.exe PIDs, new Explorer windows). `explorer.exe` is never killed.
 - A check that cannot verify fails loudly (`could not verify: ...`) - never a false pass.
 
+## macOS
+
+Tasks `textedit`, `finder` (default) and `nightshift` (opt-in) live in `bench/tasks_mac.py`; `python -m bench.mac_probe` is a read-only environment check. See `docs/MAC_TESTING.md`.
+
 ## Dry run (safe, no side effects)
 
 `python -m bench.run_bench --dry-run --runs 1 --label dry` (writes `bench/results_dryrun.csv` by default).
