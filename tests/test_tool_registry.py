@@ -9,7 +9,7 @@ import pytest
 import config
 from ai import agent
 from core.confirm_dialog import DESTRUCTIVE
-from executor import agent_runner
+from executor import agent_runner, runner as runner_mod
 from executor.agent_runner import AgentRunner
 
 EXPECTED = json.loads(Path(__file__).with_name("tool_registry_expected.json").read_text("utf-8"))
@@ -86,9 +86,9 @@ class _Obs:
 
 
 def _probe(monkeypatch, name):
-    monkeypatch.setattr(agent_runner.time, "sleep", lambda s: None)
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: None)
     monkeypatch.setattr(config, "SAFE_MODE", True)
-    monkeypatch.setattr(agent_runner.tts, "speak", lambda *a, **k: None)
+    monkeypatch.setattr(runner_mod.tts, "speak", lambda *a, **k: None)
     cursor = MagicMock()
     cursor._visible = True
     cursor.move_to.side_effect = lambda x, y, on_done=None: on_done and on_done()

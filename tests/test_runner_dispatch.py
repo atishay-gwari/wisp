@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import config
-from executor import agent_runner
+from executor import dispatch
 from executor.agent_runner import AgentRunner
 
 
@@ -11,9 +11,9 @@ from executor.agent_runner import AgentRunner
 def runner(monkeypatch):
     r = AgentRunner(MagicMock(), MagicMock(), MagicMock(), 1920, 1080)
     r.actions, r.uia, r.screen = MagicMock(), MagicMock(), MagicMock()
-    monkeypatch.setattr(agent_runner, "t_actions", r.actions)
-    monkeypatch.setattr(agent_runner, "t_uia", r.uia)
-    monkeypatch.setattr(agent_runner, "t_screen", r.screen)
+    monkeypatch.setattr(dispatch, "t_actions", r.actions)
+    monkeypatch.setattr(dispatch, "t_uia", r.uia)
+    monkeypatch.setattr(dispatch, "t_screen", r.screen)
     return r
 
 
