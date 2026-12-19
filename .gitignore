@@ -63,3 +63,6 @@ htmlcov/
 Thumbs.db
 desktop.ini
 ehthumbs.db
+
+# --- Bench worktrees of older tags --------------------------------------------
+.worktrees/

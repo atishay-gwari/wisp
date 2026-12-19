@@ -100,9 +100,9 @@ bench/                 timing harness (live, Phase 7)
 - [x] 0.1 Tag `backup/pre-upgrade`; pytest + pytest-mock in `requirements-dev.txt` / `environment.yml`, installed
 - [x] 0.2 This document
 - [x] 0.3 `tests/` offline suite pinning current behaviour (CoordSpace, agent helpers, run_agent with a fake client, AppFSM, dispatch routing)
-- [ ] 0.4 `bench/run_bench.py`: Notepad line · Night light on (reset off before/after) · Explorer → Documents; results → `bench/results.csv`
-- [ ] 0.5 Offline dry run of the bench with a fake model and mocked actions
-- [ ] Tag `phase-0-done`, push
+- [x] 0.4 `bench/run_bench.py`: Notepad line · Night light on (reset off before/after) · Explorer → Documents; results → `bench/results.csv`
+- [x] 0.5 Offline dry run of the bench with a fake model and mocked actions
+- [x] Tag `phase-0-done`, push
 
 ### Phase 1: Faster pywinauto (fallback backend)
 - [ ] 1.1 `tools/uia.py`: per-HWND cache, scoped walk with time budget and node cap
@@ -166,4 +166,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Settings benchmark task = turn on Night light (reset off automatically).
 - 2026-12-19: Push the branch + tag after each phase; live timing batched into Phase 7; user has a Mac for Phase 5.
 - 2026-12-19: Tests found `_dispatch("click", {})` raises KeyError instead of returning an error; fix in Phase 3.
+- 2026-12-19: Phase 7 worktrees go in `.worktrees/` (git-ignored) so they inherit the repo `.env` without copying the key.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).
