@@ -170,7 +170,7 @@ class AgentRunner:
                 self._cursor.move_to(x, y, on_done=done_ev.set)
             done_ev.wait(timeout=2.0)
             self._show_tooltip(x, y, label, detail)
-            time.sleep(0.35)
+            time.sleep(getattr(config, "CLICK_SETTLE_SEC", 0.35))
             if name in ("click", "double_click", "right_click"):
                 self._cursor.burst()
 
@@ -178,7 +178,7 @@ class AgentRunner:
             self._spinner.hide()
             self._show_tooltip(x, y, label, args.get("summary", ""))
             tts.speak(f"Task complete. {args.get('summary','')}")
-            time.sleep(2.5)
+            time.sleep(getattr(config, "DONE_DWELL_SEC", 2.5))
             return {"ok": True}
 
         elif name in ("type_text", "press_keys"):

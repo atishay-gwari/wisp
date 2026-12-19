@@ -53,9 +53,31 @@ TOOLTIP_FONT_SMALL = ("Segoe UI", 10)
 TOOLTIP_PADDING    = 14
 
 # ---- Animation --------------------------------------------------------
-ANIMATION_DURATION_MS = 450
+# Cursor glide duration. Lower = snappier. The glide overlaps the next model
+# call, so this is mostly perceived-latency tuning.
+ANIMATION_DURATION_MS = 220   # was 450
 ANIMATION_FPS         = 60
 FADE_DURATION_MS      = 180
+
+# Dwell (seconds) on the final "done" tooltip before clearing the overlay.
+DONE_DWELL_SEC        = 1.0   # was a hard-coded 2.5
+# Settle pause (seconds) after the cursor reaches a click target, before the
+# click fires — gives the user a beat to follow the cursor.
+CLICK_SETTLE_SEC      = 0.2   # was a hard-coded 0.35
+
+# ---- Latency / vision -------------------------------------------------
+# The agent is a vision model and can usually click straight from the
+# screenshot it already has. When False, Wisp does NOT auto-append a fresh
+# screenshot after every action — the model calls screenshot() itself only
+# when it needs to verify. This roughly halves model round-trips on the common
+# path. Flip to True if you see the agent acting on stale screen state.
+AUTO_VERIFY_SCREENSHOT = False
+
+# Screenshot sent to the model. Smaller = fewer vision tokens + faster upload
+# on every call. 1024px@70 is still legible for most desktop UIs; raise for
+# text-heavy targets (dense IDEs, spreadsheets) if accuracy drops.
+MAX_IMAGE_WIDTH = 1024   # was 1280
+JPEG_QUALITY    = 70     # was 85
 
 # ---- Behaviour --------------------------------------------------------
 STEP_ADVANCE       = "manual"

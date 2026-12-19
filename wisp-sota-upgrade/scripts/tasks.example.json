@@ -1,0 +1,40 @@
+[
+  {
+    "id": "vscode-extensions",
+    "prompt": "Open the Extensions panel in VS Code",
+    "success_check": {"type": "manual"},
+    "max_steps": 10
+  },
+  {
+    "id": "start-search-open",
+    "prompt": "Open the Start menu, search for 'weather', and open the Weather app",
+    "success_check": {"type": "window_title_contains", "text": "Weather"},
+    "max_steps": 15
+  },
+  {
+    "id": "notepad-save",
+    "prompt": "In Notepad, type 'hello world' and save it to the Desktop as note.txt",
+    "setup": "start notepad",
+    "success_check": {"type": "file_contains", "path": "~/Desktop/note.txt", "text": "hello world"},
+    "max_steps": 18
+  },
+  {
+    "id": "browser-new-tab",
+    "prompt": "Open a new tab in the browser",
+    "success_check": {"type": "manual"},
+    "max_steps": 8
+  },
+  {
+    "id": "ambiguous-second-result",
+    "prompt": "Click the second item in the list on screen",
+    "success_check": {"type": "manual"},
+    "max_steps": 10
+  },
+  {
+    "id": "graceful-fail",
+    "prompt": "Click the 'Launch Rocket' button",
+    "success_check": {"type": "manual"},
+    "max_steps": 6,
+    "_note": "Target intentionally absent — should stall gracefully, not loop."
+  }
+]

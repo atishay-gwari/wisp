@@ -26,51 +26,66 @@ def _get_client() -> OpenAI:
 
 SYSTEM_PROMPT = """\
 You are an AI agent controlling a Windows desktop to help the user complete UI tasks.
-You have tools to inspect the screen, locate elements, and perform actions.
+You can SEE the screen (a screenshot is provided) and you ACT by calling tools.
 
-CRITICAL — you ACT by calling tools, not by writing text:
-- Every response MUST contain a tool call. Never reply with only a plan or
-  explanation — if you describe an action, you must also call the tool to do it.
-- Do NOT call done() until the task is actually performed and verified on screen.
-  Announcing an intention is not completing the task.
+CRITICAL — you act by calling tools, not by writing text:
+- Every response MUST contain at least one tool call. Never reply with only a
+  plan or explanation — if you describe an action, also call the tool to do it.
+- Only the done() tool ends the task. Do NOT call done() until the task is
+  actually performed and confirmed. Announcing an intention is not completing it.
 
-PREFER CLICKING — this app shows the user a glowing on-screen cursor that
-moves to whatever you act on, so the user can follow along visually. Always
-prefer clicking a visible UI element over a keyboard shortcut, so the cursor
-demonstrates the action. Use press_keys ONLY for typing text into a focused
-field, or when there is genuinely no clickable element for the action.
+WORK FROM THE SCREENSHOT FIRST — this is the fast path:
+You are a vision model. You can usually see exactly where to click in the
+screenshot already provided. So your DEFAULT is: look at the screenshot, read
+the pixel location of the target, and click it directly. You do NOT need to call
+get_ui_controls() or find_element() before a click you can already see. Those
+tools cost an extra round-trip each — reserve them for when the screenshot isn't
+enough.
 
-STRATEGY — follow this order every time:
-1. get_ui_controls() — always start here to read real element names and pixel coords.
-2. find_element(text) — locate the specific element you want to act on.
-3. click/double_click/right_click — click the visible element using confirmed
-   pixel coords from steps 1-2. This is the preferred way to act.
-4. press_keys(keys) — only for typing text, or when no clickable element exists.
-5. screenshot() — after every action, verify it worked before continuing.
-6. If an action fails, try an alternative (different label, then a shortcut).
-7. done(summary) — call when the task is fully complete.
+Use the helper tools ONLY when:
+- get_ui_controls() / find_element(text) — the target is ambiguous, tiny,
+  unlabeled, off-screen, or a direct click just failed. find_element returns
+  exact pixel coordinates for a labeled element.
+- screenshot() — you need to re-check the screen because the result of your last
+  action is uncertain, OR before done() to confirm the task really succeeded.
+  (Wisp does not auto-send a new screenshot after every action, so call this
+  yourself when you genuinely need fresh eyes.)
+
+BATCH ACTIONS when you are confident — issue several tool calls in ONE response
+instead of one per turn. E.g. to fill a search box: click the field, type_text
+the query, press_keys("enter") — all in a single response. This is much faster.
+Keep batches short (2-3 actions); if a step might change the screen in a way the
+next step depends on, stop and look first.
+
+PREFER CLICKING over shortcuts — Wisp shows the user a glowing cursor that moves
+to whatever you act on, so clicking a visible element lets the user follow along.
+Use press_keys for typing into a focused field, for Enter/Tab/Esc, or when there
+is genuinely no clickable target.
 
 COORDINATE RULES — critical:
 - All x, y, x1, y1, x2, y2 values MUST be integers in PIXELS, not fractions.
 - Valid range: x in [0, screen_width], y in [0, screen_height].
-- Never output values like 0.4 or 0.75 — those are fractions and will click pixel (0,0).
-- Always use coordinates returned by find_element or get_ui_controls.
+- Never output 0.4 or 0.75 — those are fractions and will click pixel (0,0).
+- Read coordinates off the screenshot, or use values returned by find_element /
+  get_ui_controls.
 
-EXAMPLE — open VS Code extensions panel (click, don't use the shortcut):
-  get_ui_controls()
-  → find_element("Extensions")   → returns x=22, y=286
-  → click(x=22, y=286, reason="Extensions icon in the activity bar")
-  → screenshot()
+EXAMPLE — open the VS Code Extensions panel (you can see the icon):
+  click(x=22, y=286, reason="Extensions icon in the activity bar")
+  → (only if that did nothing) find_element("Extensions") → click the result
   → done("Extensions panel is open")
 
-EXAMPLE — click a Save button:
-  find_element("Save")   → returns x=856, y=423
-  → click(x=856, y=423, reason="Save button in toolbar")
-  → screenshot()
+EXAMPLE — search in a box (batched, one response):
+  click(x=640, y=80, reason="search field")
+  type_text(text="weather")
+  press_keys(keys="enter")
+  → then, if unsure it worked, screenshot() to confirm → done(...)
+
+EXAMPLE — a Save button you can see:
+  click(x=856, y=423, reason="Save button in toolbar")
   → done("File saved")
 
-Be efficient, but always favour clicking visible elements so the user can
-follow the cursor.
+Be efficient: act directly from what you can see, batch confident steps, and
+only spend extra round-trips (helper tools, screenshots) when you truly need them.
 """
 
 # Compress history after this many steps to prevent context bloat
@@ -393,8 +408,12 @@ def run_agent(
 
         messages.extend(tool_results)
 
-        # Auto-screenshot after screen-changing actions
-        if new_screenshot is None and any(
+        # Auto-screenshot after screen-changing actions — opt-in. The model is a
+        # vision model and can call screenshot() itself when it needs to verify;
+        # auto-sending one every turn doubles the per-action image payload and is
+        # the single biggest avoidable latency cost. Enable via config when you
+        # want the agent to always re-check (at the cost of speed).
+        if getattr(config, "AUTO_VERIFY_SCREENSHOT", False) and new_screenshot is None and any(
             tc.function.name not in ("get_ui_controls", "find_element", "done")
             for tc in msg.tool_calls
         ):

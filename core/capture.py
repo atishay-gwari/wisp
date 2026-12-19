@@ -16,8 +16,12 @@ import threading
 from PIL import Image
 import mss
 
-_MAX_WIDTH = 1280
-_JPEG_QUALITY = 85
+import config
+
+# Defaults; overridden per-capture from config so the user can tune without
+# touching this module. getattr keeps old configs working.
+_MAX_WIDTH = getattr(config, "MAX_IMAGE_WIDTH", 1280)
+_JPEG_QUALITY = getattr(config, "JPEG_QUALITY", 85)
 
 
 class CoordSpace:
@@ -93,10 +97,14 @@ def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
     image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
     width, height = image.size
 
-    # Resize for AI — keep aspect ratio, cap at _MAX_WIDTH
+    # Read sizing fresh from config so the user can tune speed/clarity live.
+    max_width = getattr(config, "MAX_IMAGE_WIDTH", _MAX_WIDTH)
+    quality   = getattr(config, "JPEG_QUALITY", _JPEG_QUALITY)
+
+    # Resize for AI — keep aspect ratio, cap at max_width
     ai_image = image
-    if width > _MAX_WIDTH:
-        scale = _MAX_WIDTH / width
+    if width > max_width:
+        scale = max_width / width
         ai_image = image.resize(
             (int(width * scale), int(height * scale)),
             Image.LANCZOS,
@@ -105,7 +113,7 @@ def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
     coord_space.update(monitor, ai_image.size[0], ai_image.size[1])
 
     buf = io.BytesIO()
-    ai_image.save(buf, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+    ai_image.save(buf, format="JPEG", quality=quality, optimize=True)
     b64_jpeg = base64.standard_b64encode(buf.getvalue()).decode("utf-8")
 
     return image, b64_jpeg, ai_image.size
