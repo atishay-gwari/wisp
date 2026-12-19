@@ -49,6 +49,10 @@ def _debug_log_input(text: str) -> None:
         log.warning("model_input log failed: %s", e)
 
 
+def _count(snap) -> int:
+    return len(snap.elements) if snap is not None else 0
+
+
 class Observer:
     def __init__(self, provider):
         self._provider = provider
@@ -130,6 +134,8 @@ class Observer:
                 time.sleep(config.A11Y_SETTLE_POLL_SEC)
                 snap = self._take(app_hint)
                 polls += 1
+        if opened_app and _count(snap) < config.A11Y_THIN_LIST:
+            snap, polls = self._retry_thin(snap, t0, is_cancelled)
         self._snapshot = snap if snap is not None else Snapshot(complete=False)
         self._last_fg = self._foreground() or fg
         log.info("elements: %s — %s (%d) after %d ms, %d polls",
@@ -139,6 +145,23 @@ class Observer:
 
         text = to_rows(snap) if snap is not None else _UNAVAILABLE
         return self._result(snap, image_b64, text)
+
+    def _retry_thin(self, snap, t0, is_cancelled):
+        """After open_app the hinted snapshot may be only a frame host. Re-read the foreground
+        window (no hint) until it has enough elements or the settle cap passes; keep the fuller list."""
+        best, polls = snap, 0
+        log.info("elements: only %d after open_app — re-reading the foreground window", _count(snap))
+        while True:
+            again = self._take(None)
+            polls += 1
+            if _count(again) > _count(best):
+                best = again
+            if (_count(best) >= config.A11Y_THIN_LIST
+                    or time.monotonic() - t0 >= config.A11Y_SETTLE_MAX_SEC
+                    or (is_cancelled and is_cancelled())):
+                break
+            time.sleep(config.A11Y_SETTLE_POLL_SEC)
+        return best, polls
 
     def _result(self, snap, image_b64, text, reused: bool = False) -> dict:
         n = len(snap.elements) if snap is not None else 0

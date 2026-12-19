@@ -37,6 +37,7 @@ class PlatformAPI(Protocol):
     def open_app(self, name: str, timeout: float = 8.0) -> dict: ...   # {"ok", "app", "title", "seconds"} | {"ok": False, "error"}
     def browser_url(self, handle: Any) -> str: ...
     def bring_to_front(self, widget: Any) -> None: ...
+    def start_hotkey(self, hotkey: str, callback: Callable[[], None]) -> None: ...   # pynput-style string; daemon thread, returns at once
     def enable_blur(self, widget: Any, tint: Optional[int] = None) -> bool: ...
     # Optional (call through getattr; Windows: no-op / all True):
     #   prepare_app(qt_app, overlay_widget=None) -> None
@@ -44,5 +45,5 @@ class PlatformAPI(Protocol):
 
 
 API_NAMES = ("virtual_screen", "primary_size", "cursor_pos", "foreground_app",
-             "window_info", "list_windows", "window_rect", "open_app", "browser_url", "bring_to_front",
+             "window_info", "list_windows", "window_rect", "open_app", "browser_url", "bring_to_front", "start_hotkey",
              "enable_blur", "KeyWatcher")

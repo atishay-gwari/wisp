@@ -378,7 +378,7 @@ def test_400_invalid_model_is_permanent(monkeypatch):
     assert models.count(config.AI_MODEL) == 1
 
 
-def test_5xx_still_retried(monkeypatch):
+def test_5xx_switches_to_fallback_without_retrying_primary(monkeypatch):
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     models = []
 
@@ -388,7 +388,7 @@ def test_5xx_still_retried(monkeypatch):
             raise _status_err(__import__("openai").InternalServerError, 503, "overloaded")
         return "OK"
     assert llm._call_with_retry(_client_with(create), [], lambda s: None) == "OK"
-    assert models == [config.AI_MODEL, config.AI_MODEL]
+    assert models == [config.AI_MODEL, config.MODEL_FALLBACKS[0]]
     assert not llm._UNAVAILABLE_MODELS
 
 

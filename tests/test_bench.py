@@ -60,7 +60,7 @@ def test_dry_run_all_tasks_two_runs(dry, tmp_path):
     go(dry, tasks, out, runs=2, label="dry")
     rows = read(out)
     assert list(rows[0].keys()) == rb.COLUMNS
-    assert len(rows) == 6
+    assert len(rows) == 2 * len(T.ALL_TASKS)
     for r in rows:
         assert r["model_calls"] == "2"
         assert r["success"] == "True"
@@ -69,7 +69,7 @@ def test_dry_run_all_tasks_two_runs(dry, tmp_path):
         assert r["steps"] == "1"          # one click, done() not counted
         assert r["cancelled"] == "False"
     # only recorders were hit, never real input
-    assert [a[0] for a in dry[0].dry_actions] == ["click"] * 6
+    assert [a[0] for a in dry[0].dry_actions] == ["click"] * (2 * len(T.ALL_TASKS))
 
 
 def test_hook_order_per_run(dry, tmp_path):
@@ -245,7 +245,7 @@ def test_cli_dry_run_end_to_end(tmp_path, capsys):
     out = tmp_path / "d.csv"
     rc = rb.main(["--dry-run", "--runs", "1", "--label", "dry", "--out", str(out)])
     assert rc == 0
-    assert len(read(out)) == 3
+    assert len(read(out)) == len(T.ALL_TASKS)
     assert "med calls" in capsys.readouterr().out
     assert rb.main(["--compare", "--out", str(out)]) == 0
 

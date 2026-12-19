@@ -1,7 +1,7 @@
 """Wisp timing harness.
 
     python -m bench.run_bench --wisp-root PATH --label NAME --runs 2 \
-        [--tasks notepad,nightlight,explorer | textedit,finder[,nightshift]] [--force]
+        [--tasks notepad,nightlight,explorer,calculator | textedit,finder[,nightshift]] [--force]
         [--out bench/results.csv] [--dry-run | --show-ui]
     python -m bench.run_bench --compare a.csv:labelA b.csv:labelB
 
@@ -462,7 +462,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--label", default="run")
     p.add_argument("--runs", type=int, default=2)
     p.add_argument("--tasks", default=",".join(tasks_mod.default_task_names()),
-                   help="default depends on the OS (Windows: notepad,nightlight,explorer; "
+                   help="default depends on the OS (Windows: notepad,nightlight,explorer,calculator; "
                         "macOS: textedit,finder; nightshift is opt-in)")
     p.add_argument("--force", action="store_true",
                    help="macOS textedit: run even if TextEdit already has documents "

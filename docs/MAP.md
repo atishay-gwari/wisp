@@ -17,7 +17,7 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | change tooltips, HUD pill, input box, toasts | `ui/tooltip.py`, `ui/loading.py`, `ui/input_dialog.py`, `ui/overlay.py` | `ui/panel.py` |
 | change Safe Mode (what asks first, the confirm card) | `ui/confirm_dialog.py` and the `destructive` flag in `ai/tools.py` | `executor/runner.py` |
 | change per-step cursor, voice, pause and cancel handling | `executor/runner.py` | |
-| change the hotkey, the pipeline or the follow-up prompt | `main.py` | `core/app_state.py` |
+| change the hotkey, the pipeline or the follow-up prompt | `main.py` (hotkey: `plat.start_hotkey`; Windows uses RegisterHotKey, pynput fallback) | `core/app_state.py`, `wisp_platform/windows.py` |
 | change Windows or macOS specifics (screen size, keys, blur, active window) | `wisp_platform/` | `wisp_platform/windows.py`, `wisp_platform/base.py` |
 | change screenshot capture, which monitor is captured, or coordinate mapping | `core/capture.py` | `ai/coords.py` |
 | change how apps are opened (`open_app`) | `wisp_platform/windows.py`, `wisp_platform/mac.py` | `executor/dispatch.py`, `ai/prompts.py` |
@@ -39,6 +39,7 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | coordinates | `tests/test_capture_coords.py` |
 | platform layer, open_app, capture monitor choice | `tests/test_platform.py`, `tests/test_open_app.py` |
 | benchmark harness | `tests/test_bench.py` |
+| UWP app resolution, hotkey, 5xx fallback, thin list after open_app, calculator task | `tests/test_reliability.py` |
 
 ## Rules that must not break
 

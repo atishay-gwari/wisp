@@ -9,8 +9,9 @@
 import ctypes
 import logging
 import subprocess
+import threading
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from wisp_platform._pynput_keys import PynputKeyWatcher as KeyWatcher  # noqa: F401  (re-export)
 from wisp_platform.base import AppInfo
@@ -185,6 +186,15 @@ def _ns_window(widget: Any):
     except Exception:
         log.debug("could not reach NSWindow", exc_info=True)
         return None
+
+
+def start_hotkey(hotkey: str, callback: Callable[[], None]) -> None:
+    """Global hotkey via pynput on a daemon thread; returns at once."""
+    def _run():
+        from pynput import keyboard as kb
+        with kb.GlobalHotKeys({hotkey: callback}) as h:
+            h.join()
+    threading.Thread(target=_run, daemon=True, name="wisp-hotkey").start()
 
 
 def bring_to_front(widget: Any) -> None:

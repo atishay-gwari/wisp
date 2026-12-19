@@ -72,6 +72,9 @@ def _log(msg: str):
 # Hotkey handler
 # ---------------------------------------------------------------------------
 
+_followup = None      # the "Anything else?" InputDialog while it is waiting for the user
+
+
 def on_hotkey():
     if cursor is None or spinner is None:
         return
@@ -80,6 +83,10 @@ def on_hotkey():
 
     if not fsm.transition(AppState.ACTIVATED):
         _log(f"Ignoring hotkey — state is {fsm.state.name}")
+        followup = _followup
+        if followup is not None:        # box is open but not focused: bring it back
+            followup.focus()
+            return
         overlay.show_toast(
             f"Already {fsm.state.name.lower()} — press Esc to cancel",
             color="#F9A825",
@@ -94,6 +101,7 @@ def on_hotkey():
 # ---------------------------------------------------------------------------
 
 def _pipeline():
+    global _followup
     query    = None
     context  = None
     steps    = 0
@@ -146,9 +154,11 @@ def _pipeline():
                 break
 
             # ---- FOLLOW-UP ----
-            follow = InputDialog(
-                overlay, placeholder="Anything else?  (Esc to finish)"
-            ).ask()
+            _followup = InputDialog(overlay, placeholder="Anything else?  (Esc to finish)")
+            try:
+                follow = _followup.ask()
+            finally:
+                _followup = None
             if not follow:
                 break
             prev_query = query
@@ -181,8 +191,7 @@ def _pipeline():
 # ---------------------------------------------------------------------------
 
 def start_hotkey_listener():
-    with kb.GlobalHotKeys({config.HOTKEY: on_hotkey}) as h:
-        h.join()
+    plat.start_hotkey(config.HOTKEY, on_hotkey)
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +254,7 @@ def main():
         sys.exit(0)
     signal.signal(signal.SIGINT, _handle_sigint)
 
-    threading.Thread(target=start_hotkey_listener, daemon=True).start()
+    start_hotkey_listener()
     try:
         overlay.start()
     finally:

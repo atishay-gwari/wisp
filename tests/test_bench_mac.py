@@ -163,7 +163,7 @@ def test_osascript_error_raises(monkeypatch):
 
 
 def test_task_tables_by_platform():
-    assert T.default_task_names("win32") == ["notepad", "nightlight", "explorer"]
+    assert T.default_task_names("win32") == ["notepad", "nightlight", "explorer", "calculator"]
     assert T.default_task_names("darwin") == ["textedit", "finder"]       # nightshift is opt-in
     assert "nightshift" in T.task_table("darwin") and "nightshift" not in T.default_task_names("darwin")
     assert isinstance(T.build_live_tasks(["textedit"], force=True, platform="darwin")[0], M.TextEditTask)

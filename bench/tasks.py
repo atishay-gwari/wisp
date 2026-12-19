@@ -384,11 +384,78 @@ class ExplorerTask(Task):
 
 
 # ---------------------------------------------------------------------------
+# 4. Calculator
+# ---------------------------------------------------------------------------
+
+_CALC_FRAME_CLASS = "ApplicationFrameWindow"
+
+
+def _calculator_windows() -> dict[int, str]:
+    """{hwnd: title} of visible Calculator frame windows."""
+    return {h: t for h, t in _list_windows(_CALC_FRAME_CLASS).items() if "calculator" in t.lower()}
+
+
+def _calculator_display() -> Optional[str]:
+    """Name of Calculator's result display, e.g. "Display is 1,152" (UIA, read-only). Live only."""
+    from pywinauto import Desktop
+    for w in Desktop(backend="uia").windows(title_re=".*Calculator.*"):
+        for d in w.descendants(auto_id="CalculatorResults"):
+            name = d.element_info.name
+            if name:
+                return name
+    return None
+
+
+def digits_of(text: Optional[str]) -> str:
+    """"Display is 1,152" -> "1152" (digits only, so separators and wording don't matter)."""
+    return "".join(c for c in (text or "") if c.isdigit())
+
+
+class CalculatorTask(Task):
+    id = "calculator"
+    expected = "1152"
+
+    def __init__(self, windows_fn: Callable = None, display_fn: Callable = None,
+                 close_fn: Callable = None):
+        self._windows = windows_fn or _calculator_windows
+        self._display = display_fn or _calculator_display
+        self._close = close_fn or _post_close
+        self.before: Optional[set[int]] = None
+
+    def prompt(self, token: str) -> str:
+        return "Open Calculator and calculate 128 times 9"
+
+    def precheck(self) -> None:
+        self.before = set(self._windows())        # an already-open Calculator is left alone
+
+    def check(self) -> tuple[bool, str]:
+        try:
+            shown = self._display()
+        except Exception as e:
+            return False, f"{CouldNotVerify}: UIA error {e!r}"
+        if not shown:
+            return False, f"{CouldNotVerify}: Calculator display not found"
+        if digits_of(shown) == self.expected:
+            return True, f"display {shown!r}"
+        return False, f"display reads {shown!r}, expected {self.expected}"
+
+    def cleanup(self) -> None:
+        if self.before is None:
+            return
+        try:
+            for hwnd in set(self._windows()) - self.before:      # only the instance this run opened
+                self._close(hwnd)
+        finally:
+            self.before = None
+
+
+# ---------------------------------------------------------------------------
 
 TASK_FACTORIES = {
     "notepad": NotepadTask,
     "nightlight": NightLightTask,
     "explorer": ExplorerTask,
+    "calculator": CalculatorTask,
 }
 ALL_TASKS = list(TASK_FACTORIES)          # the Windows set; see default_task_names() for the host OS
 

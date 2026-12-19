@@ -7,7 +7,7 @@ through the real `AgentRunner.run(...)` on any Wisp checkout/tag.
 
 ```
 python -m bench.run_bench --wisp-root <checkout> --label <name> --runs 2 \
-    [--tasks notepad,nightlight,explorer] [--out bench/results.csv]
+    [--tasks notepad,nightlight,explorer,calculator] [--out bench/results.csv]
 ```
 
 - `--wisp-root` defaults to this repo; for older tags use a git worktree

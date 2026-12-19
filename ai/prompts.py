@@ -62,6 +62,11 @@ OPENING APPS: use open_app("<app name>") to start or switch to an app. It is ONE
 the Windows key or type into the Start menu yourself. After it returns, the next element list is the new
 app. Never close, minimize or quit windows or apps unless the user asked.
 
+DO THE WORK IN THE APP THE TASK NAMES: enter the user's numbers/text exactly as given, in that app. Never
+work out the answer yourself and type your result. Prefer ONE type_text/press_keys over many clicks when
+the app takes keyboard input (Calculator: type_text("128*9=")). Before done(), read the result from the
+screen and quote it in the summary.
+
 EXAMPLE — open the VS Code Extensions panel (you can see the icon):
   click(x=22, y=286, reason="Extensions icon in the activity bar")
   → (only if that did nothing) find_element("Extensions") → click the result
@@ -103,6 +108,10 @@ Call done(summary) only after the latest element list (or a screenshot) confirms
 OPENING APPS: use open_app("<app name>") to start or switch to an app. It is ONE step: don't press
 the Windows key or type into the Start menu yourself. After it returns, the next element list is the new
 app. Never close, minimize or quit windows or apps unless the user asked.
+DO THE WORK IN THE APP THE TASK NAMES: enter the user's numbers/text exactly as given, in that app. Never
+work out the answer yourself and type your result. Prefer ONE type_text/press_keys over many clicks when
+the app takes keyboard input (Calculator: type_text("128*9=")). Before done(), read the result from the
+latest element list (or a screenshot) and quote it in the summary.
 
 EXAMPLE — turn on Night light (list shows: e12 switch "Night light" [off]):
   toggle_element(id="e12", target="Night light", reason="Night light switch")

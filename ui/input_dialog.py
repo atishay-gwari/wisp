@@ -70,7 +70,19 @@ class InputDialog:
         self._done.wait()
         return self._result
 
+    def focus(self):
+        """Bring the open box to the front (any thread); no-op if it is not showing."""
+        self._overlay.run_on_main(self._raise)
+
     # ---- GUI thread ----
+
+    def _raise(self):
+        if self._panel:
+            self._panel.show()
+            self._panel.raise_()
+            self._panel.activateWindow()
+            plat.bring_to_front(self._panel)
+            self._panel.edit.setFocus()
 
     def _show(self):
         self._panel = _InputPanel(self._placeholder, self._submit, self._cancel)

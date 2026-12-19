@@ -47,14 +47,56 @@ def cursor_pos() -> tuple:
     return pt.x, pt.y
 
 
-def window_info(handle: Any) -> AppInfo:
+_FRAME_HOST = "applicationframehost.exe"
+
+
+def _process_name(pid: int) -> str:
+    import psutil
+    return psutil.Process(pid).name()
+
+
+def _uwp_child_process(frame_hwnd: Any, frame_pid: int) -> str:
+    """Process name of the real UWP app hosted inside an ApplicationFrameHost window ("" if none):
+    the first child window owned by a different process than the frame."""
+    import win32gui
+    import win32process
+    found: list = []
+
+    def _enum(h, _):
+        try:
+            pid = win32process.GetWindowThreadProcessId(h)[1]
+            if pid and pid != frame_pid:
+                found.append(pid)
+                return False
+        except Exception:
+            pass
+        return True
+
     try:
-        import psutil
+        win32gui.EnumChildWindows(frame_hwnd, _enum, None)
+    except Exception:
+        pass            # pywin32 raises when the callback stops the enumeration early
+    for pid in found[:1]:
+        try:
+            return _process_name(pid)
+        except Exception:
+            return ""
+    return ""
+
+
+def window_info(handle: Any) -> AppInfo:
+    """Process + title of a top-level window. UWP apps (Calculator, Settings...) sit inside an
+    ApplicationFrameHost window: report the hosted app's process (e.g. CalculatorApp.exe) with the
+    frame's title, keeping the frame as the handle (window_rect needs the top-level window)."""
+    try:
         import win32gui
         import win32process
         title = win32gui.GetWindowText(handle)
         pid = win32process.GetWindowThreadProcessId(handle)[1]
-        return AppInfo(psutil.Process(pid).name(), title, handle)
+        name = _process_name(pid)
+        if name.lower() == _FRAME_HOST:
+            name = _uwp_child_process(handle, pid) or name
+        return AppInfo(name, title, handle)
     except Exception:
         return AppInfo("", "", handle)
 
@@ -197,6 +239,95 @@ def prepare_app(qt_app: Any = None, overlay_widget: Any = None) -> None:
 
 def permissions() -> dict:
     return {"accessibility": True, "screen_recording": True}
+
+
+# ---- global hotkey: RegisterHotKey (consumed by Windows, works on the desktop), pynput fallback ----
+
+_MOD_ALT, _MOD_CONTROL, _MOD_SHIFT, _MOD_WIN, _MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
+_WM_HOTKEY = 0x0312
+_HOTKEY_ID = 0x5715
+_MOD_NAMES = {"alt": _MOD_ALT, "alt_l": _MOD_ALT, "alt_r": _MOD_ALT,
+              "ctrl": _MOD_CONTROL, "ctrl_l": _MOD_CONTROL, "ctrl_r": _MOD_CONTROL,
+              "shift": _MOD_SHIFT, "shift_l": _MOD_SHIFT, "shift_r": _MOD_SHIFT,
+              "cmd": _MOD_WIN, "win": _MOD_WIN}
+_KEY_VKS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "esc": 0x1B}
+
+
+def parse_hotkey(hotkey: str) -> tuple:
+    """pynput-style "<alt>+<space>" / "<ctrl>+<shift>+k" -> (RegisterHotKey modifiers, virtual-key).
+    Raises ValueError for anything RegisterHotKey cannot express."""
+    mods, vk = 0, None
+    for raw in (hotkey or "").split("+"):
+        part = raw.strip().lower().strip("<>")
+        if not part:
+            raise ValueError(f"empty key in {hotkey!r}")
+        if part in _MOD_NAMES:
+            mods |= _MOD_NAMES[part]
+        elif vk is not None:
+            raise ValueError(f"{hotkey!r} has more than one non-modifier key")
+        elif part in _KEY_VKS:
+            vk = _KEY_VKS[part]
+        elif len(part) == 1 and part.isascii() and part.isalnum():
+            vk = ord(part.upper())
+        elif part[0] == "f" and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            vk = 0x70 + int(part[1:]) - 1
+        else:
+            raise ValueError(f"unsupported key {part!r} in {hotkey!r}")
+    if vk is None:
+        raise ValueError(f"{hotkey!r} has no non-modifier key")
+    return mods | _MOD_NOREPEAT, vk
+
+
+def _user32():
+    return ctypes.windll.user32
+
+
+def _wait_message(user32) -> Optional[int]:
+    """Block for the next thread message: its message id, or None when the loop should end."""
+    from ctypes import wintypes
+    msg = wintypes.MSG()
+    got = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+    return msg.message if got > 0 else None
+
+
+def _pynput_hotkey(hotkey: str, callback: Callable[[], None]) -> None:
+    from pynput import keyboard as kb
+    with kb.GlobalHotKeys({hotkey: callback}) as h:
+        h.join()
+
+
+def _hotkey_thread(hotkey: str, callback: Callable[[], None]) -> None:
+    try:
+        mods, vk = parse_hotkey(hotkey)
+        u = _user32()
+        ok = u.RegisterHotKey(None, _HOTKEY_ID, mods, vk)
+    except Exception as e:      # noqa: BLE001
+        log.warning("hotkey %r could not be registered (%s) — falling back to pynput", hotkey, e)
+        ok = False
+    if not ok:
+        log.warning("hotkey taken by another app — falling back to pynput")
+        _pynput_hotkey(hotkey, callback)
+        return
+    log.info("hotkey %s registered with Windows (RegisterHotKey)", hotkey)
+    try:
+        while True:
+            message = _wait_message(u)
+            if message is None:
+                break
+            if message == _WM_HOTKEY:
+                try:
+                    callback()
+                except Exception:       # noqa: BLE001
+                    log.exception("hotkey callback failed")
+    finally:
+        u.UnregisterHotKey(None, _HOTKEY_ID)
+
+
+def start_hotkey(hotkey: str, callback: Callable[[], None]) -> None:
+    """Listen for the global hotkey on a daemon thread; returns immediately. RegisterHotKey keys are
+    consumed by Windows (no window menu on Alt+Space) and survive a busy process, unlike hooks."""
+    threading.Thread(target=_hotkey_thread, args=(hotkey, callback), daemon=True,
+                     name="wisp-hotkey").start()
 
 
 def _key_down(vk: int) -> bool:

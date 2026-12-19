@@ -154,4 +154,5 @@ A11Y_MAX_DEPTH = None            # agent-desktop tree depth; None = its default 
 A11Y_INTERACTIVE_ONLY = True     # snapshot only interactive elements (False made no measurable speed difference)
 A11Y_COMPACT = True              # compact snapshot output (False made no measurable speed difference)
 DEBUG_LOG_MODEL_INPUT = False     # True: append each element list exactly as sent to the model (post-redaction) to logs/model_input.log (local only)
+A11Y_THIN_LIST = 5              # after open_app, a list this short (e.g. a UWP frame host) is re-read via the foreground window
 A11Y_THIN_TREE = 5              # fewer interactive elements than this -> attach a screenshot
