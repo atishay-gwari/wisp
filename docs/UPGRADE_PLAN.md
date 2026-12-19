@@ -111,9 +111,9 @@ bench/                 timing harness (live, Phase 7)
 - [x] Tag `phase-1-done`, push
 
 ### Phase 2: agent-desktop proof of concept (go/no-go)
-- [ ] 2.1 Install agent-desktop; locate `agent_desktop_ffi.dll` + header
-- [ ] 2.2 `a11y/client.py` (ctypes; MCP fallback)
-- [ ] 2.3 Read-only probe of Notepad / Settings / Explorer: time, size, bounds vs mss pixels
+- [x] 2.1 Install agent-desktop; locate `agent_desktop_ffi.dll` + header
+- [x] 2.2 `a11y/client.py` (ctypes; MCP fallback)
+- [x] 2.3 Read-only probe of Notepad / Settings / Explorer: time, size, bounds vs mss pixels
 - [ ] 2.4 Decision recorded below
 - [ ] Tag `phase-2-done`, push
 
@@ -168,4 +168,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Tests found `_dispatch("click", {})` raises KeyError instead of returning an error; fix in Phase 3.
 - 2026-12-19: Phase 7 worktrees go in `.worktrees/` (git-ignored) so they inherit the repo `.env` without copying the key.
 - 2026-12-19: Phase 1 read-only check (Brave window): get_ui_controls 1406 → 206 ms (6.8×), find_element 1975 → 416 ms (4.7×). Off-screen elements are now skipped. Unlabeled edit fields show "(text field)" instead of placeholder text (UIA Name only), accepted since this becomes the fallback in Phase 3.
+- 2026-12-19: Phase 2 probe (read-only, 100% scale). agent-desktop 1.4.1 FFI snapshot has refs but NO bounds; the MCP server gives refs + bounds matching UIA to 0 px. Snapshot time (median): MCP Notepad 444 ms / Settings 722 / Explorer 955 / VS Code ~3.1 s; Phase 1 fast UIA on the same windows 106 / 88 / 252 ms. Some elements report 0x0 bounds; filter them out. MCP `mcp` has no --read-only flag; headed mode is a server start flag.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

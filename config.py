@@ -131,3 +131,13 @@ TTS_ENABLED = False   # set True to enable; off by default
 # vision model to confirm the element looks correct before clicking.
 # Adds ~1s latency per find_element call but cuts wrong-click errors.
 GROUNDING_VERIFY = False  # set True to enable
+
+# ---- Accessibility backend (agent-desktop, Phase 2 PoC) ---------------
+# How a11y.client.make_client() talks to agent-desktop:
+#   "auto" - pick the transport that returns refs AND element bounds
+#            (currently the MCP server; the FFI snapshot has no bounds)
+#   "ffi"  - in-process ctypes call into agent_desktop_ffi.dll
+#   "mcp"  - one long-lived `agent-desktop mcp` subprocess over stdio
+A11Y_TRANSPORT = "auto"
+AGENT_DESKTOP_LIB = None   # path to agent_desktop_ffi.dll; None = search vendor/
+AGENT_DESKTOP_EXE = None   # path to agent-desktop native exe; None = npm default / PATH

@@ -66,3 +66,6 @@ ehthumbs.db
 
 # --- Bench worktrees of older tags --------------------------------------------
 .worktrees/
+
+# --- Downloaded native libraries (agent-desktop FFI) ---------------------------
+vendor/
