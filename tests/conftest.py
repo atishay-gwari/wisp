@@ -19,9 +19,9 @@ def block_real_input(monkeypatch):
     monkeypatch.setattr(pyperclip, "copy", _blocked)
     monkeypatch.setattr(pyperclip, "paste", _blocked)
     monkeypatch.setattr(openai, "OpenAI", _blocked)
-    import ai.agent
-    monkeypatch.setattr(ai.agent, "OpenAI", _blocked)
-    monkeypatch.setattr(ai.agent, "_client", None)
+    import ai.llm
+    monkeypatch.setattr(ai.llm, "OpenAI", _blocked)
+    monkeypatch.setattr(ai.llm, "_client", None)
 
 
 @pytest.fixture(autouse=True)

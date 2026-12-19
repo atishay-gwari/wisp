@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import config
-from ai import agent
+from ai import agent, llm
 from context.detector import ContextInfo
 
 
@@ -39,12 +39,12 @@ def ctx():
 @pytest.fixture
 def setup(monkeypatch, restore_coord_space):
     restore_coord_space.update({"left": 0, "top": 0, "width": 2048, "height": 1152}, 1024, 576)
-    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     monkeypatch.setattr(config, "AUTO_VERIFY_SCREENSHOT", False)
 
     def install(responses):
         client = FakeClient(responses)
-        monkeypatch.setattr(agent, "_get_client", lambda: client)
+        monkeypatch.setattr(llm, "_get_client", lambda: client)
         return client
     return install
 
@@ -231,7 +231,7 @@ def test_screenshot_tool_result_b64_becomes_image_message(setup, ctx):
 
 def test_api_failure_reports_status_and_returns(setup, ctx, monkeypatch):
     client = setup([])
-    monkeypatch.setattr(agent, "_call_with_retry", lambda *a, **k: None)
+    monkeypatch.setattr(llm, "_call_with_retry", lambda *a, **k: None)
     rec = Rec()
     rec.run(ctx)
     assert "API error — could not reach AI" in rec.statuses
@@ -303,33 +303,33 @@ def test_done_returns_without_further_calls(setup, ctx):
 # ---- _call_with_retry ----
 
 def test_call_with_retry_returns_first_success(monkeypatch):
-    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     client = FakeClient(["R"])
-    assert agent._call_with_retry(client, [{"role": "user", "content": "x"}], lambda s: None) == "R"
+    assert llm._call_with_retry(client, [{"role": "user", "content": "x"}], lambda s: None) == "R"
     assert client.calls[0]["model"] == config.AI_MODEL
 
 
 def test_call_with_retry_falls_back_on_api_error(monkeypatch):
-    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     models = []
 
     def create(**kw):
         models.append(kw["model"])
         if len(models) < 3:
-            raise agent.APIError("boom", request=None, body=None)
+            raise llm.APIError("boom", request=None, body=None)
         return "OK"
     client = NS(chat=NS(completions=NS(create=create)))
     statuses = []
-    assert agent._call_with_retry(client, [], statuses.append) == "OK"
+    assert llm._call_with_retry(client, [], statuses.append) == "OK"
     assert models[0] == models[1] == config.AI_MODEL
     if config.MODEL_FALLBACKS:
         assert models[2] == config.MODEL_FALLBACKS[0]
 
 
 def test_call_with_retry_returns_none_when_all_fail(monkeypatch):
-    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
 
     def create(**kw):
-        raise agent.APIError("boom", request=None, body=None)
+        raise llm.APIError("boom", request=None, body=None)
     client = NS(chat=NS(completions=NS(create=create)))
-    assert agent._call_with_retry(client, [], lambda s: None) is None
+    assert llm._call_with_retry(client, [], lambda s: None) is None

@@ -137,7 +137,7 @@ bench/                 timing harness (live, Phase 7)
 ### Phase 4.5: Readability refactor (no behaviour change)
 Rules: move code first and improve it in a separate commit; old import paths keep working until the last step; `git mv` for renames; tests + bench dry run + diff review after every step.
 - [x] R1 One tool registry `ai/tools.py` (schema, label, voice, tooltip, destructive / changes-screen / counts-as-step) used by agent, runner and Safe Mode
-- [ ] R2 Split `ai/agent.py` into `prompts.py`, `llm.py`, `history.py`, `loop.py`
+- [x] R2 Split `ai/agent.py` into `prompts.py`, `llm.py`, `history.py`, `loop.py`
 - [ ] R3 Split `executor/agent_runner.py` into `runner.py`, `dispatch.py`, `tooltip.py`
 - [ ] R4 `ui/` folder for overlay, cursor, panels, dialogs (capture + app state stay in `core/`)
 - [ ] R5 Layer test (allowed imports) + 3-line header on every module

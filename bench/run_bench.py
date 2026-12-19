@@ -99,22 +99,25 @@ def load_wisp(root, patcher: Patcher) -> SimpleNamespace:
         patcher.set(config, name, val)
 
     from executor.agent_runner import AgentRunner
-    import ai.agent as agent
+    try:                                    # model client/retry live in ai.llm; older Wisp tags kept them in ai.agent
+        import ai.llm as llm_mod
+    except ImportError:
+        import ai.agent as llm_mod
     import core.capture as capture
     import context.detector as detector
-    return SimpleNamespace(config=config, AgentRunner=AgentRunner, agent=agent,
+    return SimpleNamespace(config=config, AgentRunner=AgentRunner, llm=llm_mod,
                            capture=capture, detector=detector, root=root)
 
 
 def install_call_counter(wisp, patcher: Patcher) -> dict:
     counter = {"n": 0}
-    real = wisp.agent._call_with_retry
+    real = wisp.llm._call_with_retry
 
     def counting(*a, **k):
         counter["n"] += 1
         return real(*a, **k)
 
-    patcher.set(wisp.agent, "_call_with_retry", counting)
+    patcher.set(wisp.llm, "_call_with_retry", counting)
     return counter
 
 
@@ -159,7 +162,7 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
         fake_provider = FakeProvider(actions_log)
         patcher.set(cfg, "A11Y_BACKEND", "agent_desktop")
         patcher.set(a11y_provider, "get_provider", lambda: fake_provider)
-    patcher.set(wisp.agent, "_get_client", lambda: ScriptedClient(elements=element_mode))
+    patcher.set(wisp.llm, "_get_client", lambda: ScriptedClient(elements=element_mode))
 
     def fake_capture():
         wisp.capture.coord_space.update(
