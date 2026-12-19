@@ -1,13 +1,13 @@
-# core/loading.py — top-center frosted HUD pill spinner (PySide6)
+# ui/loading.py — top-center frosted HUD pill spinner (PySide6)
 
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QFont
 
-from core.overlay import Overlay
+from ui.overlay import Overlay
 import config
-from core.panel import AcrylicPanel, TEXT, TEXT_DIM, ACCENT
+from ui.panel import AcrylicPanel, TEXT, TEXT_DIM, ACCENT
 from wisp_platform import plat
 
 

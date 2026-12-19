@@ -1,4 +1,4 @@
-# core/confirm_dialog.py — Safe Mode confirm-before-act panel (PySide6)
+# ui/confirm_dialog.py — Safe Mode confirm-before-act panel (PySide6)
 #
 # The overlay is click-through, so key events are polled on the worker
 # thread via the platform KeyWatcher (same approach as Esc cancellation):
@@ -10,10 +10,10 @@ from typing import Literal, Optional
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QFont
 
-from core.overlay import Overlay
+from ui.overlay import Overlay
 import config
 from ai import tools as registry
-from core.panel import AcrylicPanel, TEXT, TEXT_DIM, WARN
+from ui.panel import AcrylicPanel, TEXT, TEXT_DIM, WARN
 from wisp_platform import plat
 
 ConfirmResult = Literal["confirm", "skip", "cancel"]

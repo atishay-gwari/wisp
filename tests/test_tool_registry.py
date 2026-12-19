@@ -8,7 +8,7 @@ import pytest
 
 import config
 from ai import agent
-from core.confirm_dialog import DESTRUCTIVE
+from ui.confirm_dialog import DESTRUCTIVE
 from executor import agent_runner, runner as runner_mod
 from executor.agent_runner import AgentRunner
 

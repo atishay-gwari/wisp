@@ -1,4 +1,4 @@
-# core/panel.py — floating translucent rounded panel base (PySide6)
+# ui/panel.py — floating translucent rounded panel base (PySide6)
 #
 # A frameless, always-on-top window that paints its own semi-transparent
 # rounded-rect background.  We deliberately do NOT use the Windows acrylic

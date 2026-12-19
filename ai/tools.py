@@ -1,5 +1,5 @@
 # ai/tools.py — the one table describing every agent tool; read by ai/agent, executor/agent_runner,
-# executor/observer and core/confirm_dialog. Imports stdlib only.
+# executor/observer and ui/confirm_dialog. Imports stdlib only.
 
 from dataclasses import dataclass
 from typing import Callable, Optional

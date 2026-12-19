@@ -1,11 +1,11 @@
-# core/overlay.py — fullscreen transparent click-through overlay (PySide6)
+# ui/overlay.py — fullscreen transparent click-through overlay (PySide6)
 #
 # One frameless, translucent, always-on-top, click-through window spanning
 # the whole virtual desktop.  It paints a registry of "layers" (cursor,
 # tooltip, hotkey flash) with antialiased QPainter — crisp at any DPI.
 #
 # Frosted panels (input box, HUD pill, confirm card, toast) are separate
-# acrylic windows; see core/panel.py.
+# acrylic windows; see ui/panel.py.
 #
 # Threading: the Qt event loop owns the main thread.  Worker threads must
 # marshal work via run_on_main(fn, *args), which hops onto the GUI thread
@@ -20,7 +20,7 @@ from PySide6.QtGui import QPainter, QColor, QFont, QPen, QBrush, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
 import config
-from core.panel import AcrylicPanel, TEXT, ACCENT
+from ui.panel import AcrylicPanel, TEXT, ACCENT
 from wisp_platform import plat
 
 def _virtual_screen() -> tuple[int, int, int, int]:

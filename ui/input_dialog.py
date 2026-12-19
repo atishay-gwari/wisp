@@ -1,4 +1,4 @@
-# core/input_dialog.py — macOS Spotlight-style frosted input (PySide6)
+# ui/input_dialog.py — macOS Spotlight-style frosted input (PySide6)
 
 import threading
 from typing import Optional
@@ -8,7 +8,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QLineEdit, QLabel, QHBoxLayout
 
 import config
-from core.panel import AcrylicPanel
+from ui.panel import AcrylicPanel
 from wisp_platform import plat
 
 

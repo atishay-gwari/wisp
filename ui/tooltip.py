@@ -1,4 +1,4 @@
-# executor/tooltip.py — the hand-drawn tooltip card shown beside the cursor; used by executor/runner.py
+# ui/tooltip.py — the hand-drawn tooltip card shown beside the cursor; used by executor/runner.py
 
 import config
 from wisp_platform import plat

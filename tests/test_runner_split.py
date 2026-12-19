@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 
-from executor import agent_runner, dispatch, runner, tooltip
+from executor import agent_runner, dispatch, runner
+from ui import tooltip
 
 
 def test_agent_runner_reexports_runner():

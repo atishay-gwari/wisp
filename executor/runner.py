@@ -7,14 +7,14 @@ from typing import Callable, Optional
 
 import config
 from wisp_platform import plat
-from core.overlay       import Overlay
-from core.cursor        import AssistantCursor
-from core.loading       import LoadingSpinner
-from core.confirm_dialog import ConfirmDialog, DESTRUCTIVE
+from ui.overlay       import Overlay
+from ui.cursor        import AssistantCursor
+from ui.loading       import LoadingSpinner
+from ui.confirm_dialog import ConfirmDialog, DESTRUCTIVE
 import core.tts          as tts
 from executor.observer  import Observer, ELEMENT_ACTIONS
 from executor import dispatch as dispatch_mod
-from executor import tooltip
+from ui import tooltip
 from ai import tools as registry
 
 _TOOL_LABELS = registry.labels()

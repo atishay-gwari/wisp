@@ -1,4 +1,4 @@
-# core/cursor.py — the assistant's glowing cursor (PySide6)
+# ui/cursor.py — the assistant's glowing cursor (PySide6)
 #
 # A brand-new synthetic cursor (not the OS pointer) that glides to each
 # target and pulses while idle.  Drawn as an antialiased layer on the
@@ -13,7 +13,7 @@ from PySide6.QtGui import (QPainter, QColor, QPen, QRadialGradient, QBrush,
                            QPolygonF)
 
 import config
-from core.overlay import Overlay
+from ui.overlay import Overlay
 
 
 def _ease_in_out(t: float) -> float:

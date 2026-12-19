@@ -29,10 +29,10 @@ from pynput import keyboard as kb
 import config
 from core.app_state      import AppFSM, AppState
 from core.capture        import capture_screen, coord_space
-from core.input_dialog   import InputDialog
-from core.overlay        import Overlay
-from core.cursor         import AssistantCursor
-from core.loading        import LoadingSpinner
+from ui.input_dialog   import InputDialog
+from ui.overlay        import Overlay
+from ui.cursor         import AssistantCursor
+from ui.loading        import LoadingSpinner
 from core.session_logger import log_session
 from context.detector    import detect as detect_context
 from executor.agent_runner import AgentRunner
