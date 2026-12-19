@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 
 import config
 from a11y import client as _client_mod
-from a11y.client import A11yError
+from a11y.client import A11yError, iter_refs
 from a11y.tree import Element, Snapshot, from_agent_desktop, from_uia_rows
 from wisp_platform import plat
 
@@ -81,8 +81,10 @@ class AgentDesktopProvider:
         self._warm_thread.start()
 
     # -- snapshot -----------------------------------------------------
-    def _timed(self, fn: Callable[[], dict]) -> dict:
+    def _timed(self, fn: Callable[[], dict], deep: bool = False) -> dict:
         timeout = float(config.A11Y_SNAPSHOT_TIMEOUT_SEC)
+        if deep:
+            timeout = max(timeout, float(getattr(config, "A11Y_WEB_SNAPSHOT_TIMEOUT_SEC", timeout)))
         box: dict = {}
 
         def _run():
@@ -101,47 +103,102 @@ class AgentDesktopProvider:
         return box["data"]
 
     @staticmethod
-    def _snap_kwargs() -> dict:
-        """Only non-default snapshot options are passed, so default behaviour is unchanged."""
+    def _snap_kwargs(deep: bool = False) -> dict:
+        """Only non-default snapshot options are passed, so default behaviour is unchanged.
+        deep=True (a browser page) uses the deeper A11Y_WEB_MAX_DEPTH: Google's result links sit
+        deeper than agent-desktop's default depth of 10."""
         kw: dict = {}
-        if getattr(config, "A11Y_MAX_DEPTH", None) is not None:
-            kw["max_depth"] = int(config.A11Y_MAX_DEPTH)
+        depths = [getattr(config, "A11Y_MAX_DEPTH", None)]
+        if deep:
+            depths.append(getattr(config, "A11Y_WEB_MAX_DEPTH", None))
+        depths = [int(d) for d in depths if d is not None]
+        if depths:
+            kw["max_depth"] = max(depths)
+        if deep and getattr(config, "A11Y_WEB_OBSERVE_MS", None):
+            kw["timeout_ms"] = int(config.A11Y_WEB_OBSERVE_MS)
         if not getattr(config, "A11Y_INTERACTIVE_ONLY", True):
             kw["interactive_only"] = False
         if not getattr(config, "A11Y_COMPACT", True):
             kw["compact"] = False
         return kw
 
-    def _snap(self, app: Optional[str]) -> dict:
-        kw = self._snap_kwargs()
+    def _snap(self, app: Optional[str], window_id: Optional[str] = None,
+              deep: bool = False) -> dict:
+        kw = self._snap_kwargs(deep)
+        if window_id:
+            kw["window_id"] = window_id
         try:
             client = self._get_client()
-            return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw))
+            return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw), deep)
         except A11yError as e:
             if e.code != "TRANSPORT_CLOSED":
                 raise
         log.warning("agent-desktop transport closed; restarting once")
         client = self._restart_client()
-        return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw))
+        return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw), deep)
 
-    def snapshot(self, app_hint: Optional[str] = None) -> Snapshot:
+    def snapshot(self, app_hint: Optional[str] = None, window_id: Optional[str] = None,
+                 deep: bool = False) -> Snapshot:
+        """window_id ("w-<hwnd>") scopes the snapshot to that exact window, so a second window of
+        the same app (a profile picker next to the real browser) cannot make it ambiguous.
+        deep=True reads a web page's deeper tree."""
+        thin = None
+        if window_id:
+            try:
+                data = self._snap(None, window_id, deep)
+            except A11yError as e:
+                if e.code in ("TIMEOUT", "TRANSPORT_CLOSED", "CLOSED"):
+                    raise
+                log.info("window-scoped snapshot %s failed (%s); reading the foreground window",
+                         window_id, e.code)
+                data = None
+            if data is not None:
+                if _ref_count(data) >= config.A11Y_THIN_LIST:
+                    return from_agent_desktop(data)
+                log.info("window-scoped snapshot %s is thin; reading the foreground window", window_id)
+                thin = data      # e.g. a UWP frame host: keep it only if the unscoped read is thinner
+        return from_agent_desktop(self._unscoped(app_hint, window_id, deep, thin))
+
+    def _unscoped(self, app_hint: Optional[str], window_id: Optional[str], deep: bool,
+                  thin: Optional[dict] = None) -> dict:
         try:
-            data = self._snap(None)
+            data = self._snap(None, None, deep)
         except A11yError as e:
             if e.code in _RETRY_WITH_HINT and app_hint:
-                data = self._snap(app_hint)
+                data = self._snap_hint(app_hint, window_id, deep)
             else:
                 raise
         else:
             if app_hint and is_own_app(_app_name(data)):
-                data = self._snap(app_hint)
-        return from_agent_desktop(data)
+                data = self._snap_hint(app_hint, window_id, deep)
+        if thin is not None and _ref_count(thin) > _ref_count(data):
+            return thin
+        return data
+
+    def _snap_hint(self, app_hint: str, window_id: Optional[str], deep: bool) -> dict:
+        """Snapshot by app name; when several windows match, pick the candidate that is the
+        foreground window (error.details.candidates) instead of failing."""
+        try:
+            return self._snap(app_hint, None, deep)
+        except A11yError as e:
+            if e.code != "AMBIGUOUS_TARGET":
+                raise
+            pick = pick_candidate(e, window_id)
+            if not pick:
+                raise
+            log.info("ambiguous app %r: using window %s", app_hint, pick)
+            return self._snap(None, pick, deep)
 
     # -- actions ------------------------------------------------------
     def act(self, element: Element, action: str, text: Optional[str] = None) -> dict:
         if not element.ref:
             raise A11yError("NOT_SUPPORTED", "element has no agent-desktop ref")
         return self._get_client().act(element.ref, action, text)
+
+    def scroll(self, element: Element, direction: str = "down", amount: int = 3) -> dict:
+        if not element.ref:
+            raise A11yError("NOT_SUPPORTED", "element has no agent-desktop ref")
+        return self._get_client().scroll(element.ref, direction, amount)
 
     def close(self) -> None:
         with self._lock:
@@ -157,6 +214,27 @@ class AgentDesktopProvider:
             pass
 
 
+def _ref_count(data: dict) -> int:
+    return sum(1 for _ in iter_refs(data))
+
+
+def pick_candidate(err: A11yError, window_id: Optional[str] = None) -> Optional[str]:
+    """Window id to use from an AMBIGUOUS_TARGET error: the foreground one (`window_id`) when it is
+    a candidate, else the focused candidate, else None."""
+    det = err.details if isinstance(err.details, dict) else {}
+    cands = det.get("candidates")
+    if cands is None and isinstance(det.get("details"), dict):
+        cands = det["details"].get("candidates")
+    rows = [c if isinstance(c, dict) else {"id": c} for c in (cands or [])]
+    ids = [str(c.get("id") or c.get("window_id") or "") for c in rows]
+    if window_id and window_id in ids:
+        return window_id
+    for c, i in zip(rows, ids):
+        if i and c.get("is_focused"):
+            return i
+    return None
+
+
 def _app_name(data: dict) -> str:
     app = data.get("app")
     if isinstance(app, dict):
@@ -167,7 +245,8 @@ def _app_name(data: dict) -> str:
 class UiaProvider:
     """Windows UI Automation reader (Phase 1 fast path). Read-only: it has no refs."""
 
-    def snapshot(self, app_hint: Optional[str] = None) -> Snapshot:
+    def snapshot(self, app_hint: Optional[str] = None, window_id: Optional[str] = None,
+                 deep: bool = False) -> Snapshot:
         from tools import uia
         hwnd = uia._focused_hwnd()
         app, title = _window_info(hwnd)
@@ -181,6 +260,9 @@ class UiaProvider:
 
     def act(self, element: Element, action: str, text: Optional[str] = None) -> dict:
         raise A11yError("NOT_SUPPORTED", "UIA fallback cannot act by element")
+
+    def scroll(self, element: Element, direction: str = "down", amount: int = 3) -> dict:
+        raise A11yError("NOT_SUPPORTED", "UIA fallback cannot scroll by element")
 
     def warm(self) -> None:
         pass
@@ -215,9 +297,11 @@ class FallbackProvider:
         self.secondary = secondary
         self.last_source: Optional[str] = None
 
-    def snapshot(self, app_hint: Optional[str] = None) -> Snapshot:
+    def snapshot(self, app_hint: Optional[str] = None, window_id: Optional[str] = None,
+                 deep: bool = False) -> Snapshot:
         try:
-            snap = self.primary.snapshot(app_hint)
+            extra = {k: v for k, v in (("window_id", window_id), ("deep", deep)) if v}
+            snap = self.primary.snapshot(app_hint, **extra)
         except Exception as e:      # A11yError or anything unexpected from the transport
             if self.secondary is None:
                 raise
@@ -230,6 +314,10 @@ class FallbackProvider:
         # Elements from a UIA snapshot have no ref; those belong to the secondary provider.
         target = self.primary if element.ref else (self.secondary or self.primary)
         return target.act(element, action, text)
+
+    def scroll(self, element: Element, direction: str = "down", amount: int = 3) -> dict:
+        target = self.primary if element.ref else (self.secondary or self.primary)
+        return target.scroll(element, direction, amount)
 
     def warm(self) -> None:
         self.primary.warm()

@@ -17,7 +17,7 @@ class Prov:
     def __init__(self, s=None, err=None):
         self.s, self.err, self.hints, self.acts = s, err, [], []
 
-    def snapshot(self, app_hint=None):
+    def snapshot(self, app_hint=None, window_id=None, deep=False):
         self.hints.append(app_hint)
         if self.err:
             raise self.err
@@ -111,7 +111,7 @@ class SeqProv:
     def __init__(self, snaps):
         self.snaps, self.n = list(snaps), 0
 
-    def snapshot(self, app_hint=None):
+    def snapshot(self, app_hint=None, window_id=None, deep=False):
         s = self.snaps[min(self.n, len(self.snaps) - 1)]
         self.n += 1
         return s
@@ -214,7 +214,7 @@ def world(monkeypatch):
     monkeypatch.setattr(O, "time", NS(monotonic=w.clock.monotonic, sleep=w.clock.sleep))
 
     class SlowProv(Prov):
-        def snapshot(self, app_hint=None):
+        def snapshot(self, app_hint=None, window_id=None, deep=False):
             w.takes += 1
             w.clock.t += w.take_sec
             return super().snapshot(app_hint)

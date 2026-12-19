@@ -151,6 +151,8 @@ class Snapshot:
     taken_at: float = field(default_factory=time.time)
     sensitive: bool = False                # a secrets file is open: field values are hidden
     sensitive_file: str = ""
+    window_id: Optional[str] = None        # exact window this was read from (agent-desktop id)
+    web: bool = False                      # a browser page: deeper read, content-first row cap
 
     def get(self, element_id: str) -> Optional[Element]:
         key = (element_id or "").strip().lower()
@@ -317,17 +319,56 @@ def _listy_ids(visible: List[Element]) -> set:
     return ids
 
 
+# Web pages: page content outranks browser chrome; within the page, things you can act on or read
+# (links, headings, fields, buttons) outrank layout groups.  Lower number = kept first.
+_WEB_CHROME_KEEP = 25
+_WEB_PRIORITY = {"link": 0, "heading": 0, "textfield": 0, "searchfield": 0, "combobox": 0,
+                 "button": 1, "checkbox": 1, "radio": 1, "radiobutton": 1, "switch": 1,
+                 "tab": 1, "menuitem": 1, "option": 2, "listitem": 2, "treeitem": 2}
+
+
+def _page_box(visible: List[Element]) -> Optional[Tuple[int, int, int, int]]:
+    docs = [e.bounds for e in visible if e.role in ("document", "webarea")]
+    return max(docs, key=lambda b: b[2] * b[3]) if docs else None
+
+
+def _choose_web(visible: List[Element], limit: int) -> List[Element]:
+    """Over the cap: keep the address bar / tab basics (first _WEB_CHROME_KEEP chrome rows) and
+    fill the rest with page content by priority, then restore document order."""
+    box = _page_box(visible)
+    if box is None:
+        return visible[:limit]
+    bx, by, bw, bh = box
+
+    def in_page(e: Element) -> bool:
+        cx, cy = e.center()
+        return bx <= cx <= bx + bw and by <= cy <= by + bh
+
+    chrome = [e for e in visible if not in_page(e)][:_WEB_CHROME_KEEP]
+    keep = {e.id for e in chrome}
+    page = [e for e in visible if in_page(e)]
+    ranked = sorted(page, key=lambda e: (_WEB_PRIORITY.get(e.role, 3), e.index))
+    keep.update(e.id for e in ranked[:max(0, limit - len(chrome))])
+    return [e for e in visible if e.id in keep]
+
+
 def to_rows(snapshot: Snapshot, limit: Optional[int] = None) -> str:
-    limit = config.A11Y_MAX_ROWS if limit is None else limit
+    web = bool(getattr(snapshot, "web", False))
+    if limit is None:
+        limit = (getattr(config, "A11Y_WEB_MAX_ROWS", config.A11Y_MAX_ROWS) if web
+                 else config.A11Y_MAX_ROWS)
     visible = [e for e in snapshot.elements if _shown(e)]
     total = len(visible)
-    listy_ids = _listy_ids(visible)
-    other = [e for e in visible if e.id not in listy_ids]
-    listy = [e for e in visible if e.id in listy_ids]
-    keep = {e.id for e in other}
-    room = max(0, limit - len(other))
-    keep.update(e.id for e in listy[:room])
-    chosen = [e for e in visible if e.id in keep]
+    if web:
+        chosen = visible if total <= limit else _choose_web(visible, limit)
+    else:
+        listy_ids = _listy_ids(visible)
+        other = [e for e in visible if e.id not in listy_ids]
+        listy = [e for e in visible if e.id in listy_ids]
+        keep = {e.id for e in other}
+        room = max(0, limit - len(other))
+        keep.update(e.id for e in listy[:room])
+        chosen = [e for e in visible if e.id in keep]
     hidden = total - len(chosen)
 
     head = f"Window: {snapshot.app or 'unknown'} — {snapshot.title or 'untitled'} ({total} elements"

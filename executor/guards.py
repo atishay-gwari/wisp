@@ -1,5 +1,5 @@
 # executor/guards.py — pure safety checks run before a tool executes (refuse window-closing shortcuts).
-# Used by: executor/runner.py (closing_refusal, target_mismatch, editable_refusal), executor/dispatch.py (build_url).
+# Used by: executor/runner.py (closing_refusal, target_mismatch, reason_mismatch, editable_refusal), executor/dispatch.py (build_url).
 # Rule: no side effects here; keep it unit-testable.
 
 import difflib
@@ -67,6 +67,34 @@ def target_mismatch(element, target):
     shown = getattr(element, "name", "") or getattr(element, "value", "")
     return (f'refused: {element.id} is {element.role} "{shown}", not "{target}". '
             f'Use the id whose name matches, or find_elements("{target}").')
+
+
+# ---- reason/target consistency: the reason must not name a different element than the one chosen ----
+
+_QUOTED = re.compile(r"""(?<!\w)'([^'\n]+)'(?!\w)|"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d""")
+_QUOTE_MIN = 3
+
+
+def reason_mismatch(element, reason, target=""):
+    """None unless `reason` quotes a name ('X', "X" or curly quotes) that matches neither the element
+    (same matching as target_mismatch) nor the declared target. If the reason quotes several names,
+    one matching is enough. Quotes shorter than 3 characters are ignored."""
+    if element is None or not reason:
+        return None
+    quotes = [next(g for g in m.groups() if g).strip() for m in _QUOTED.finditer(str(reason))]
+    quotes = [q for q in quotes if len(q) >= _QUOTE_MIN]
+    if not quotes:
+        return None
+    tgt = _norm(target)
+    for q in quotes:
+        if target_mismatch(element, q) is None or (tgt and _norm(q) and _norm(q) in tgt):
+            return None
+    q = quotes[0]
+    shown = getattr(element, "name", "") or getattr(element, "value", "")
+    if not shown:
+        return None
+    return (f'refused: your reason names "{q}" but {element.id} is {element.role} "{shown}". '
+            f'Use the id whose name is "{q}" or find_elements("{q}").')
 
 
 # ---- never overwrite existing text unless asked; never act inside a secrets file ----

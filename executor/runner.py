@@ -170,6 +170,11 @@ class AgentRunner:
         if tool and tool.coords:
             x, y = float(args.get(tool.coords[0], x)), float(args.get(tool.coords[1], y))
 
+        if name == "scroll" and args.get("id") and "x" not in args and self._observer is not None:
+            pt = self._observer.target_point(args.get("id", ""))
+            if pt is not None:
+                x, y = float(pt[0]), float(pt[1])
+
         label  = _TOOL_LABELS.get(name, name)
         detail = self._tool_detail(name, args)
         is_element = name in ELEMENT_ACTIONS
@@ -199,6 +204,8 @@ class AgentRunner:
             else:
                 err = (guards.sensitive_refusal(getattr(self._observer, "snapshot", None), self._task)
                        or guards.target_mismatch(self._observer.element(args.get("id", "")), target)
+                       or guards.reason_mismatch(self._observer.element(args.get("id", "")),
+                                                 args.get("reason"), target)
                        or guards.editable_refusal(self._observer.element(args.get("id", "")),
                                                   ELEMENT_ACTIONS.get(name))
                        or guards.overwrite_refusal(self._observer.element(args.get("id", "")),

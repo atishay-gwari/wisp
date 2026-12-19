@@ -7,6 +7,7 @@ import pyautogui
 import pyperclip
 
 import config
+from wisp_platform import plat
 
 pyautogui.FAILSAFE = False
 pyautogui.PAUSE = 0.05
@@ -81,9 +82,12 @@ def press_keys(keys: str) -> dict:
 
 
 def scroll(x: int, y: int, direction: str = "down", amount: int = 3) -> dict:
+    """Mouse-wheel scroll at (x, y); amount = wheel notches. Windows wants 120 units per notch
+    (pyautogui passes the value raw), so the conversion lives behind plat.wheel_delta."""
     try:
-        clicks = -amount if direction == "down" else amount
-        pyautogui.scroll(clicks, x=int(x), y=int(y))
+        notches = max(1, int(amount))
+        units = plat.wheel_delta(notches)
+        pyautogui.scroll(-units if direction == "down" else units, x=int(x), y=int(y))
         return {"ok": True, "action": f"scrolled {direction} at ({x}, {y})"}
     except Exception as e:
         return {"ok": False, "error": str(e)}

@@ -122,8 +122,10 @@ work out the answer yourself and type your result. Prefer ONE type_text/press_ke
 app takes keyboard input (Calculator: type_text("128*9=")). Before done(), read the result from the latest
 element list (or a screenshot) and quote it in the summary.
 type_into/set_value only work on editable elements (textfield, searchfield, combobox...); for anything else
-use type_text (keys go to the focused window). If the target isn't listed, call find_elements, or scroll the
-content (pixel scroll) and refresh_elements.
+use type_text (keys go to the focused window). If the target isn't listed, call find_elements(text) FIRST; if it is
+still missing, scroll(direction='down', amount=5) — no coordinates needed, it scrolls the active window (or pass id) —
+then read the refreshed list. The reason must describe the element you chose (same name as target); if the page or
+result you want isn't in the list, never click another element hoping it is it.
 
 WEB TASKS: use open_url(url=...) or open_url(query="...") — it opens a tab in the user's own browser (existing
 profile, no profile picker). Don't click address bars or launch a second browser window. To read an article:

@@ -69,6 +69,16 @@ def find_replacement(new: Snapshot, old: Element) -> Optional[Element]:
     return best
 
 
+def _rescope(snap: Snapshot) -> dict:
+    """Same window / depth options the snapshot was originally read with."""
+    extra: dict = {}
+    if getattr(snap, "window_id", None):
+        extra["window_id"] = snap.window_id
+    if getattr(snap, "web", False):
+        extra["deep"] = True
+    return extra
+
+
 def _err(code: str, e: Exception) -> str:
     return f"{code}: {e}" if code else str(e)
 
@@ -142,7 +152,8 @@ def perform(provider, snapshot: Snapshot, element_id: str, action: str,
                 return stale, snapshot
             retried = True
             try:
-                new = provider.snapshot(snapshot.app or None)
+                new = provider.snapshot(snapshot.app or None, **_rescope(snapshot))
+                new.web, new.window_id = snapshot.web, snapshot.window_id
             except Exception as e:      # noqa: BLE001
                 log.warning("re-snapshot after STALE_REF failed: %s", e)
                 return stale, snapshot

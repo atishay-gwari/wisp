@@ -93,7 +93,7 @@ def test_unknown_tool(runner):
     assert res["ok"] is False and "explode" in res["error"]
 
 
-@pytest.mark.parametrize("name", ["click", "double_click", "right_click", "hover", "scroll", "drag"])
+@pytest.mark.parametrize("name", ["click", "double_click", "right_click", "hover", "drag"])
 def test_missing_coord_returns_error(runner, name):
     res = runner._dispatch(name, {})
     assert res["ok"] is False and "missing" in res["error"]

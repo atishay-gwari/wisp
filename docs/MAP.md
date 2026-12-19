@@ -12,7 +12,8 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | change the agent loop (steps, stall handling, message order) | `ai/loop.py` | `ai/history.py` for compression and pruning |
 | change what the model sees each step (element list, thin-tree screenshot) | `executor/observer.py` | `a11y/tree.py` (row format, secret filtering) |
 | change how an element action runs (headless first, STALE_REF retry, pointer fallback) | `a11y/act.py` | `a11y/provider.py`, `a11y/client.py` |
-| change where snapshots come from (agent-desktop vs UIA) | `a11y/provider.py` | `config.py` (`A11Y_BACKEND`) |
+| change where snapshots come from (agent-desktop vs UIA), window scoping, web depth/timeout | `a11y/provider.py`, `executor/observer.py` (`_scope`) | `config.py` (`A11Y_BACKEND`, `A11Y_WEB_*`), `a11y/tree.py` (`_choose_web` row cap) |
+| change scroll (wheel units, element/window-centre targets) | `tools/actions.py`, `executor/dispatch.py` (`_scroll`) | `wisp_platform/windows.py` (`wheel_delta`), `ai/tools.py` |
 | change the glowing cursor look or animation | `ui/cursor.py` | `config.py` (colours) |
 | change tooltips, HUD pill, input box, toasts | `ui/tooltip.py`, `ui/loading.py`, `ui/input_dialog.py`, `ui/overlay.py` | `ui/panel.py` |
 | change Safe Mode (what asks first, the confirm card) | `ui/confirm_dialog.py` and the `destructive` flag in `ai/tools.py` | `executor/runner.py` |
@@ -21,10 +22,10 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | change Windows or macOS specifics (screen size, keys, blur, active window) | `wisp_platform/` | `wisp_platform/windows.py`, `wisp_platform/base.py` |
 | change screenshot capture, which monitor is captured, or coordinate mapping | `core/capture.py` | `ai/coords.py` |
 | change how apps are opened (`open_app`: switch-or-launch, aliases) or how links open (`open_url`) | `wisp_platform/windows.py`, `wisp_platform/mac.py` | `executor/dispatch.py`, `executor/guards.py` (`build_url`), `ai/prompts.py` |
-| change a guard that refuses a bad call (off-image click, typing into a label, repeated failure, administrator window) | `ai/coords.py` (`out_of_image_refusal`), `executor/guards.py`, `executor/progress.py`, `executor/dispatch.py` (`_elevation_error`) | `config.py` (`REPEAT_FAIL_LIMIT`, `NO_PROGRESS_STREAK`), `ARCHITECTURE.md` "Robustness" |
+| change a guard that refuses a bad call (off-image click, typing into a label, repeated failure, administrator window) | `ai/coords.py` (`out_of_image_refusal`), `executor/guards.py` (incl. `reason_mismatch`), `executor/progress.py`, `executor/dispatch.py` (`_elevation_error`) | `config.py` (`REPEAT_FAIL_LIMIT`, `NO_PROGRESS_STREAK`), `ARCHITECTURE.md` "Robustness" |
 | change the no-progress nudge | `executor/observer.py` (`_track_progress`) | `ai/loop.py` |
 | change `ask_user` (question box for sign-in, CAPTCHA, profile choice) | `executor/runner.py` (`_ask_user`) | `ai/tools.py`, `ai/prompts.py` |
-| check on or stop a running Wisp (`main.py --status`, `--stop [--force]`) | `core/control.py` | `main.py` |
+| check on or stop a running Wisp (`main.py --status`, `--stop [--force]`) | `core/control.py` (`graceful_stop`) | `main.py` |
 | change a setting or default | `config.py` | `.env.example` for secrets |
 | test on macOS | `docs/MAC_TESTING.md` | `bench/mac_probe.py`, `bench/tasks_mac.py` |
 | change the benchmark | `bench/run_bench.py`, `bench/tasks.py` | `bench/README.md` |
@@ -43,6 +44,7 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | coordinates | `tests/test_capture_coords.py` |
 | platform layer, open_app, capture monitor choice | `tests/test_platform.py`, `tests/test_open_app.py` |
 | guard layers, open_url, ask_user, elevation, status/stop control | `tests/test_robustness.py` |
+| window-scoped/deep web snapshots, wheel scroll, reason guard, graceful stop | `tests/test_web_scope.py` |
 | benchmark harness | `tests/test_bench.py` |
 | UWP app resolution, hotkey, 5xx fallback, thin list after open_app, calculator task | `tests/test_reliability.py` |
 

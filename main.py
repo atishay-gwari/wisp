@@ -83,6 +83,7 @@ def _log(msg: str):
 # Hotkey handler
 # ---------------------------------------------------------------------------
 
+_worker = None        # the running activation's pipeline thread (graceful stop waits for it)
 _followup = None      # the "Anything else?" InputDialog while it is waiting for the user
 
 
@@ -104,7 +105,9 @@ def on_hotkey():
         )
         return
 
-    threading.Thread(target=_pipeline, daemon=True).start()
+    global _worker
+    _worker = threading.Thread(target=_pipeline, daemon=True, name="wisp-pipeline")
+    _worker.start()
 
 
 # ---------------------------------------------------------------------------
@@ -327,8 +330,8 @@ def _on_stop_request(req: dict):
         _logger.info("stop request ignored: Wisp is %s", fsm.state.name)
         return
     _logger.info("stop request received (force=%s, state=%s)", bool(req.get("force")), fsm.state.name)
-    AgentRunner._cancelled_flag.set()      # unwind any running task before the loop ends
-    overlay.stop()
+    # cancel -> wait for the pipeline thread -> close a11y (wipes state last) -> end the Qt loop
+    control.graceful_stop(AgentRunner._cancelled_flag.set, _worker, _close_a11y, overlay.stop)
 
 
 def _warm_a11y():

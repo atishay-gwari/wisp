@@ -223,7 +223,7 @@ class HintProv:
     def __init__(self, hinted, after):
         self.hinted, self.after, self.hints = hinted, list(after), []
 
-    def snapshot(self, app_hint=None):
+    def snapshot(self, app_hint=None, window_id=None, deep=False):
         self.hints.append(app_hint)
         if app_hint is not None:
             return self.hinted

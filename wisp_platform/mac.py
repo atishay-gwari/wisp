@@ -177,6 +177,20 @@ def open_app(name: str, timeout: float = 8.0) -> dict:
 _BROWSER_NAMES = ("safari", "chrome", "firefox", "brave", "edge", "opera", "vivaldi", "arc")
 
 
+def is_browser_process(name: str) -> bool:
+    name = (name or "").lower()
+    return any(b in name for b in _BROWSER_NAMES)
+
+
+def wheel_delta(notches: int) -> int:
+    """pyautogui's scroll units are already per-click on macOS."""
+    return int(notches)
+
+
+def window_id(handle: Any) -> Optional[str]:
+    return None      # unscoped snapshots; the ambiguity fallback picks by candidates
+
+
 def _is_browser(app: Optional[AppInfo]) -> bool:
     name = ((app.process_name if app else "") or "").lower()
     return any(b in name for b in _BROWSER_NAMES)

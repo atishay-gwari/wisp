@@ -56,7 +56,7 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
     if name == "get_ui_controls":
         return t_uia.get_ui_controls(filter_text=args.get("filter", ""))
     tool = registry.get(name)
-    if tool and tool.coords:
+    if tool and tool.coords and name != "scroll":      # scroll falls back to id / window centre
         missing = _missing(args, *tool.coords)
         if missing:
             return missing
@@ -81,11 +81,7 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
             return {"ok": False, "error": err}
         return _opened(plat.open_url(url, timeout=config.OPEN_URL_WAIT_SEC))
     if name == "scroll":
-        return t_actions.scroll(
-            args["x"], args["y"],
-            args.get("direction", "down"),
-            args.get("amount", 3),
-        )
+        return _scroll(args, observer)
     if name == "hover":
         return t_actions.hover(args["x"], args["y"])
     if name == "drag":
@@ -95,6 +91,41 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
     if name in ELEMENT_ACTIONS or name in ("find_elements", "refresh_elements"):
         return dispatch_element(name, args, observer)
     return {"ok": False, "error": f"Unknown tool: {name}"}
+
+
+def _scroll(args: dict, observer: Optional[Observer]) -> dict:
+    """Scroll at the element `id`, at x/y, or (neither given) at the middle of the active window."""
+    direction = "up" if str(args.get("direction", "down")).lower() == "up" else "down"
+    amount = args.get("amount", 3)
+    eid = str(args.get("id") or "").strip()
+    if eid and "x" not in args:
+        el = observer.element(eid) if observer is not None else None
+        if el is None:
+            return {"ok": False, "error": f"unknown element {eid!r} — "
+                    "use the ids from the latest element list"}
+        if config.A11Y_HEADLESS_SCROLL:
+            res = observer.scroll(eid, direction, amount)
+            if res.get("ok"):
+                return res
+        x, y = el.center()
+        return t_actions.scroll(x, y, direction, amount)
+    if "x" in args and "y" in args:
+        return t_actions.scroll(args["x"], args["y"], direction, amount)
+    pt = _window_center()
+    if pt is None:
+        return {"ok": False, "error": "no active window to scroll — give x and y (or an id)"}
+    return t_actions.scroll(pt[0], pt[1], direction, amount)
+
+
+def _window_center() -> Optional[tuple]:
+    try:
+        fg = plat.foreground_app()
+        rect = plat.window_rect(fg.handle) if fg is not None else None
+    except Exception:      # noqa: BLE001
+        return None
+    if not rect:
+        return None
+    return (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
 
 
 def _opened(result: dict) -> dict:

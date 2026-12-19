@@ -85,6 +85,28 @@ def start_stop_watcher(on_stop: Callable[[dict], None], poll_sec: float = POLL_S
     return t
 
 
+def graceful_stop(cancel: Callable[[], None], worker: Optional[threading.Thread],
+                  close: Callable[[], None], stop_ui: Callable[[], None],
+                  wait_sec: float = 5.0) -> bool:
+    """Stop in order: set the cancel flag, wait (bounded) for the agent/pipeline thread to finish
+    its in-flight step, close the a11y provider (so its state dir is wiped AFTER the last snapshot),
+    then end the UI loop. Returns True when the worker finished in time. Never raises."""
+    try:
+        cancel()
+    except Exception:      # noqa: BLE001
+        pass
+    finished = True
+    if worker is not None and worker.is_alive() and worker is not threading.current_thread():
+        worker.join(wait_sec)
+        finished = not worker.is_alive()
+    for step in (close, stop_ui):
+        try:
+            step()
+        except Exception:      # noqa: BLE001 - keep stopping
+            pass
+    return finished
+
+
 # ---- the operator side ----
 
 def read_status() -> Optional[dict]:

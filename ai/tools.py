@@ -58,6 +58,8 @@ def _typed(a):
 
 
 def _scroll_detail(a):
+    if "x" not in a and "y" not in a:
+        return f"{a.get('direction','down')} " + (f"at {a['id']}" if a.get("id") else "in the window")
     return f"{a.get('direction','down')} at ({int(a.get('x',0))},{int(a.get('y',0))})"
 
 
@@ -143,11 +145,14 @@ _TOOLS = [
          {"question": {"type": "string"}}, ("question",), label="💬  Asking you…",
          voice=lambda a: a.get("question", "")[:120], detail=lambda a: a.get("question", ""),
          changes_screen=False, counts_as_step=False),
-    Tool("scroll", "Scroll at PIXEL coordinates.",
-         {"x": {"type": "number"}, "y": {"type": "number"},
+    Tool("scroll",
+         "Scroll the mouse wheel. Give id (an element from the list: scrolls there) or x/y PIXEL "
+         "coordinates; with neither it scrolls the middle of the active window. amount = wheel "
+         "notches (default 3; use 5-10 for a web page). Then read the refreshed element list.",
+         {"id": dict(_ID), "x": {"type": "number"}, "y": {"type": "number"},
           "direction": {"type": "string", "enum": ["up", "down"]},
           "amount": {"type": "integer"}},
-         ("x", "y", "direction"), label="↕  Scrolling…",
+         ("direction",), label="↕  Scrolling…",
          voice=lambda a: f"Scrolling {a.get('direction','down')}", detail=_scroll_detail,
          destructive=True, animates=True, coords=_XY),
     Tool("hover", "Move the mouse to PIXEL coordinates without clicking.",

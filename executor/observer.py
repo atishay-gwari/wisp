@@ -68,10 +68,33 @@ class Observer:
     def snapshot(self):
         return self._snapshot
 
-    def _take(self, app_hint):
-        t = time.monotonic()
+    @staticmethod
+    def _scope(app_hint, fg) -> dict:
+        """Provider options for this read: the exact foreground window id (so a second window of
+        the same app can't make it ambiguous) and deep=True for a browser page."""
+        from a11y.provider import _proc_stem
+        proc = fg[1] if fg else ""
+        same = bool(fg) and (not app_hint or _proc_stem(app_hint) == _proc_stem(proc))
+        extra: dict = {}
         try:
-            return self._provider.snapshot(app_hint)
+            wid = plat.window_id(fg[0]) if same and fg[0] is not None else None
+            if wid:
+                extra["window_id"] = wid
+            if plat.is_browser_process(proc if same else app_hint or ""):
+                extra["deep"] = True
+        except Exception:      # noqa: BLE001 - scoping is an optimisation; never break a read
+            pass
+        return extra
+
+    def _take(self, app_hint, fg=None):
+        t = time.monotonic()
+        extra = self._scope(app_hint, fg) if fg is not None or app_hint else {}
+        try:
+            snap = self._provider.snapshot(app_hint, **extra)
+            if snap is not None:
+                snap.web = bool(extra.get("deep"))
+                snap.window_id = extra.get("window_id")
+            return snap
         except Exception as e:      # noqa: BLE001 - any reader failure -> screenshot fallback
             log.warning("element snapshot failed: %s", e)
             return None
@@ -130,7 +153,7 @@ class Observer:
                      int(self._last_take_sec * 1000))
             return self._result(snap, image_b64, to_rows(snap), reused=True)
         prev_sig = snapshot_signature(self._snapshot) if settle else None
-        snap = self._take(app_hint)
+        snap = self._take(app_hint, fg)
         polls = 0
         if settle and prev_sig is not None:
             max_sec = config.A11Y_SETTLE_MAX_SEC
@@ -138,10 +161,10 @@ class Observer:
                    and time.monotonic() - t0 < max_sec
                    and not (is_cancelled and is_cancelled())):
                 time.sleep(config.A11Y_SETTLE_POLL_SEC)
-                snap = self._take(app_hint)
+                snap = self._take(app_hint, fg)
                 polls += 1
         if opened_app and _count(snap) < config.A11Y_THIN_LIST:
-            snap, polls = self._retry_thin(snap, t0, is_cancelled)
+            snap, polls = self._retry_thin(snap, t0, is_cancelled, fg)
         self._snapshot = snap if snap is not None else Snapshot(complete=False)
         self._last_fg = self._foreground() or fg
         log.info("elements: %s — %s (%d) after %d ms, %d polls",
@@ -168,13 +191,13 @@ class Observer:
             return _NO_PROGRESS_NUDGE.format(n=self._still_streak)
         return None
 
-    def _retry_thin(self, snap, t0, is_cancelled):
+    def _retry_thin(self, snap, t0, is_cancelled, fg=None):
         """After open_app the hinted snapshot may be only a frame host. Re-read the foreground
         window (no hint) until it has enough elements or the settle cap passes; keep the fuller list."""
         best, polls = snap, 0
         log.info("elements: only %d after open_app — re-reading the foreground window", _count(snap))
         while True:
-            again = self._take(None)
+            again = self._take(None, fg)
             polls += 1
             if _count(again) > _count(best):
                 best = again
@@ -226,6 +249,17 @@ class Observer:
         if self._snapshot is None:
             return []
         return [row_text(e) for e in self._snapshot.find(text)[:_FIND_LIMIT]]
+
+    def scroll(self, element_id: str, direction: str = "down", amount: int = 3) -> dict:
+        """Headless scroll of the container behind an element; ok=False when it can't be done."""
+        el = self.element(element_id)
+        if el is None or not getattr(el, "ref", None):
+            return {"ok": False, "error": "no ref"}
+        try:
+            self._provider.scroll(el, direction, amount)
+            return {"ok": True, "method": "headless", "action": f"scrolled {direction}"}
+        except Exception as e:      # noqa: BLE001 - caller falls back to the mouse wheel
+            return {"ok": False, "error": str(e)}
 
     def perform(self, element_id: str, action: str, text: Optional[str] = None) -> dict:
         from a11y import act as a11y_act

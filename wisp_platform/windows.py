@@ -181,6 +181,26 @@ _PROGID_BROWSERS = (("brave", "brave", "Brave"), ("chromehtml", "chrome", "Googl
                     ("ie.http", "msedge", "Microsoft Edge"))
 _BROWSER_STEMS = ("chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore", "arc")
 _SW_RESTORE = 9
+_WHEEL_DELTA = 120      # one mouse-wheel notch in Windows wheel units
+
+
+def is_browser_process(name: str) -> bool:
+    """True for a web browser's process name ('brave.exe'): its page content sits deep in the tree."""
+    stem = (name or "").lower().removesuffix(".exe")
+    return stem in _BROWSER_STEMS
+
+
+def wheel_delta(notches: int) -> int:
+    """pyautogui.scroll() passes its argument raw as the wheel delta on Windows; one notch is 120."""
+    return int(notches) * _WHEEL_DELTA
+
+
+def window_id(handle: Any) -> Optional[str]:
+    """agent-desktop's id for a top-level window ('w-<hwnd in decimal>'), or None."""
+    try:
+        return f"w-{int(handle)}" if handle else None
+    except (TypeError, ValueError):
+        return None
 
 
 def default_browser() -> tuple:

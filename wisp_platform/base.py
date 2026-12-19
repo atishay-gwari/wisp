@@ -34,6 +34,9 @@ class PlatformAPI(Protocol):
     def window_info(self, handle: Any) -> AppInfo: ...
     def list_windows(self) -> list: ...
     def window_rect(self, handle: Any) -> Optional[tuple]: ...    # (left, top, right, bottom) screen px
+    def is_browser_process(self, name: str) -> bool: ...    # web-browser process: deep page tree
+    def wheel_delta(self, notches: int) -> int: ...         # notches -> pyautogui.scroll units (Windows: x120)
+    def window_id(self, handle: Any) -> Optional[str]: ...  # agent-desktop window id ("w-<hwnd>") or None
     def open_app(self, name: str, timeout: float = 8.0) -> dict: ...   # {"ok", "app", "title", "how": "switched"|"launched", "seconds"} | {"ok": False, "error"}
     def open_url(self, url: str, timeout: float = 6.0) -> dict: ...   # default browser; {"ok", "app", "title", "url", "how", "seconds"}
     def is_elevated(self, handle: Any) -> bool: ...    # window's process runs as administrator (always False on macOS)
@@ -49,5 +52,5 @@ class PlatformAPI(Protocol):
 
 
 API_NAMES = ("virtual_screen", "primary_size", "cursor_pos", "foreground_app",
-             "window_info", "list_windows", "window_rect", "open_app", "open_url", "is_elevated", "self_elevated", "pid_alive", "browser_url", "bring_to_front", "start_hotkey",
+             "window_info", "list_windows", "window_rect", "is_browser_process", "wheel_delta", "window_id", "open_app", "open_url", "is_elevated", "self_elevated", "pid_alive", "browser_url", "bring_to_front", "start_hotkey",
              "enable_blur", "KeyWatcher")

@@ -151,6 +151,11 @@ A11Y_SETTLE_POLL_SEC = 0.25      # after a UI-changing turn, re-snapshot this of
 A11Y_SETTLE_MAX_SEC = 1.5        # ...for at most this long (then use the latest snapshot)
 A11Y_SLOW_SNAPSHOT_SEC = 1.5     # a snapshot slower than this may be reused after a keyboard-only turn (window unchanged)
 A11Y_MAX_DEPTH = None            # agent-desktop tree depth; None = its default (10). Measured on VS Code: depth 6 saves ~0.7 s but drops the explorer tree
+A11Y_WEB_MAX_DEPTH = 30          # tree depth when the target is a browser page (Google result links sit deeper than the default 10); same ~3 s
+A11Y_WEB_OBSERVE_MS = 8000         # agent-desktop observation deadline for a browser page; its default 3000 cuts Chromium off (complete=false, ~10 of 61 links)
+A11Y_WEB_SNAPSHOT_TIMEOUT_SEC = 10.0   # our per-snapshot timeout for a browser page
+A11Y_WEB_MAX_ROWS = 260          # row cap for a browser page (content first, browser chrome trimmed)
+A11Y_HEADLESS_SCROLL = False      # scroll(id): try agent-desktop's desktop_scroll before the mouse wheel (unverified live; wheel is the default)
 A11Y_INTERACTIVE_ONLY = True     # snapshot only interactive elements (False made no measurable speed difference)
 A11Y_COMPACT = True              # compact snapshot output (False made no measurable speed difference)
 DEBUG_LOG_MODEL_INPUT = False     # True: append each element list exactly as sent to the model (post-redaction) to logs/model_input.log (local only)

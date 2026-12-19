@@ -18,8 +18,9 @@
 #     envelope) and `content[0].text` (the same envelope as a JSON string).
 #   - The `mcp` subcommand has NO --read-only flag in 1.4.1 (it rejects it); never call
 #     mutating tools from probes.  Global `--headed` is a *server start* flag, not per call.
-#   - desktop_snapshot(app?, interactive_only?, compact?, include_bounds?, max_depth=10, root?,
-#         force_electron_a11y?)
+#   - desktop_snapshot(app?, timeout_ms? (observation deadline, default 3000: a Chromium page is cut off
+#         as complete=false at 3 s but completes in ~3 s of work when given 6000+), window_id? ("w-<hwnd decimal>"), interactive_only?, compact?, include_bounds?,
+#         max_depth=10, root?, force_electron_a11y?)
 #   - desktop_click / double_click / triple_click / right_click / focus / clear / expand /
 #     collapse / toggle / check / uncheck / scroll_to (ref_id, timeout_ms=5000)
 #   - desktop_type(ref_id, text?, interval_ms?, timeout_ms?)   desktop_set_value(ref_id, value)
@@ -87,10 +88,13 @@ class A11yError(Exception):
 class A11yClient(Protocol):
     def snapshot(self, app: Optional[str] = None, interactive_only: bool = True,
                  compact: bool = True, include_bounds: bool = True,
-                 max_depth: Optional[int] = None) -> dict: ...
+                 max_depth: Optional[int] = None, window_id: Optional[str] = None,
+                 timeout_ms: Optional[int] = None) -> dict: ...
 
     def act(self, ref: str, action: str, text: Optional[str] = None,
             headed: bool = False) -> dict: ...
+
+    def scroll(self, ref: str, direction: str = "down", amount: int = 3) -> dict: ...
 
     def close(self) -> None: ...
 
@@ -254,9 +258,10 @@ class FfiClient:
 
     def snapshot(self, app: Optional[str] = None, interactive_only: bool = True,
                  compact: bool = True, include_bounds: bool = True,
-                 max_depth: Optional[int] = None) -> dict:
-        # include_bounds is accepted for interface parity but ad_snapshot cannot honour it;
-        # callers must check whether nodes carry "bounds".
+                 max_depth: Optional[int] = None, window_id: Optional[str] = None,
+                 timeout_ms: Optional[int] = None) -> dict:
+        # include_bounds and window_id are accepted for interface parity but ad_snapshot cannot
+        # honour them (no such parameters; nor timeout_ms); callers must check whether nodes carry "bounds".
         depth = 10 if max_depth is None else max(0, min(int(max_depth), 255))
         raw_app = app.encode("utf-8") if app else None
         with self._lock:
@@ -297,6 +302,9 @@ class FfiClient:
             env = self._call(self._lib.ad_execute_by_ref, self._adapter,
                              ref.encode("utf-8"), ctypes.byref(act), 2 if headed else 0)
         return unwrap(env)
+
+    def scroll(self, ref: str, direction: str = "down", amount: int = 3) -> dict:
+        raise A11yError("NOT_SUPPORTED", "FFI client has no headless scroll")
 
     def close(self) -> None:
         with self._lock:
@@ -384,6 +392,11 @@ def wipe_snapshots(base: Optional[str] = None) -> bool:
             or base == os.path.abspath(os.path.expanduser("~")):
         log.warning("refusing to wipe a11y state under unsafe path %r", base)
         return False
+    for leftover in ("latest_snapshot_id", "refstore.lock"):      # agent-desktop bookkeeping files
+        try:
+            os.remove(os.path.join(base, leftover))
+        except OSError:
+            pass
     target = os.path.join(base, "snapshots")
     if os.path.commonpath([base, target]) != base or not os.path.isdir(target):
         return False
@@ -514,14 +527,20 @@ class McpClient:
 
     def snapshot(self, app: Optional[str] = None, interactive_only: bool = True,
                  compact: bool = True, include_bounds: bool = True,
-                 max_depth: Optional[int] = None) -> dict:
+                 max_depth: Optional[int] = None, window_id: Optional[str] = None,
+                 timeout_ms: Optional[int] = None) -> dict:
         args: dict = {"interactive_only": bool(interactive_only), "compact": bool(compact),
                       "include_bounds": bool(include_bounds)}
-        if app:
+        if window_id:           # an exact window beats a (possibly ambiguous) app name
+            args["window_id"] = window_id
+        elif app:
             args["app"] = app
         if max_depth is not None:
             args["max_depth"] = int(max_depth)
-        return self.call_tool("desktop_snapshot", args)
+        if timeout_ms:          # observation deadline (default 3000): Chromium pages need longer
+            args["timeout_ms"] = int(timeout_ms)
+        return self.call_tool("desktop_snapshot", args,
+                              timeout=max(self._timeout, timeout_ms / 1000.0 + 5) if timeout_ms else None)
 
     def act(self, ref: str, action: str, text: Optional[str] = None,
             headed: bool = False) -> dict:
@@ -537,6 +556,11 @@ class McpClient:
                 raise ValueError(f"action {action!r} needs text")
             args[text_arg] = text
         return self.call_tool(tool, args)
+
+    def scroll(self, ref: str, direction: str = "down", amount: int = 3) -> dict:
+        """Headless scroll of the container behind `ref` (desktop_scroll)."""
+        return self.call_tool("desktop_scroll", {"ref_id": ref, "direction": direction,
+                                                 "amount": int(amount)})
 
     def close(self) -> None:
         already = self._closed

@@ -200,10 +200,10 @@
     "Scrolling down"
    ],
    "detail": [
-    "down at (0,0)",
+    "down in the window",
     "up at (5,6)",
     "down at (1,2)",
-    "down at (0,0)"
+    "down at e1"
    ]
   },
   "hover": {

@@ -24,10 +24,10 @@ ALL_NAMES = list(EXPECTED["tools"])
 ALL_NAMES.remove("bogus")
 
 # sha256 of json.dumps(list) — key order preserved / sorted
-LEGACY_HASH = ("7a9a637320c345a4aac172d332b8463f84384547d31a89acb47f53189fcec44f",
-               "078418238f43558980c5686cbd03aee2e970b89092952a3d76c3cca66aacf35b")
-ELEMENT_HASH = ("33a741996f461543e61b4b277857101986e6c86ab591722d084c55ad20d649be",
-                "00dca5746b397c9e4edb0beb30ec32feff5345fd67185d505611141c5d6bed37")
+LEGACY_HASH = ("36a28a9a50a3b7d12a4263272956d05d6c153e47fb183b6d8da27282bbfb0f66",
+               "dfaf944cab493911a2ed814282aff382773eb5ec85ecab604e9c364c4b8fba73")
+ELEMENT_HASH = ("fa60f74193f9e31e7ed7c2bb1bd651d533ce61ad0830a5c19bf4e02b4c250033",
+                "242f5c6f19eedd224e0a47a700a9a9fbfa6a3882ce8c794a3658c80fe7010440")
 
 
 def _legacy():
