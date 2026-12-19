@@ -64,6 +64,8 @@ DONE_DWELL_SEC        = 1.0   # was a hard-coded 2.5
 # Settle pause (seconds) after the cursor reaches a click target, before the
 # click fires — gives the user a beat to follow the cursor.
 CLICK_SETTLE_SEC      = 0.2   # was a hard-coded 0.35
+# Pause (seconds) after showing the tooltip for a keyboard action.
+KEY_SETTLE_SEC        = 0.1   # was a hard-coded 0.25
 
 # ---- Latency / vision -------------------------------------------------
 # The agent is a vision model and can usually click straight from the
@@ -72,6 +74,10 @@ CLICK_SETTLE_SEC      = 0.2   # was a hard-coded 0.35
 # when it needs to verify. This roughly halves model round-trips on the common
 # path. Flip to True if you see the agent acting on stale screen state.
 AUTO_VERIFY_SCREENSHOT = False
+
+# UI Automation slow-path caps (the fast cached path ignores these).
+UIA_TIME_BUDGET_SEC = 2.0    # stop walking the tree after this many seconds
+UIA_MAX_NODES       = 3000   # stop walking after this many elements
 
 # Screenshot sent to the model. Smaller = fewer vision tokens + faster upload
 # on every call. 1024px@70 is still legible for most desktop UIs; raise for

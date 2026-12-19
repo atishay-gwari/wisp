@@ -105,10 +105,10 @@ bench/                 timing harness (live, Phase 7)
 - [x] Tag `phase-0-done`, push
 
 ### Phase 1: Faster pywinauto (fallback backend)
-- [ ] 1.1 `tools/uia.py`: per-HWND cache, scoped walk with time budget and node cap
-- [ ] 1.2 Remove the fixed `time.sleep(0.25)` for keyboard tooltips (config-driven)
-- [ ] 1.3 Tests: mocked UIA tree, cache reuse, budget respected
-- [ ] Tag `phase-1-done`, push
+- [x] 1.1 `tools/uia.py`: per-HWND cache, scoped walk with time budget and node cap
+- [x] 1.2 Remove the fixed `time.sleep(0.25)` for keyboard tooltips (config-driven)
+- [x] 1.3 Tests: mocked UIA tree, cache reuse, budget respected
+- [x] Tag `phase-1-done`, push
 
 ### Phase 2: agent-desktop proof of concept (go/no-go)
 - [ ] 2.1 Install agent-desktop; locate `agent_desktop_ffi.dll` + header
@@ -167,4 +167,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Push the branch + tag after each phase; live timing batched into Phase 7; user has a Mac for Phase 5.
 - 2026-12-19: Tests found `_dispatch("click", {})` raises KeyError instead of returning an error; fix in Phase 3.
 - 2026-12-19: Phase 7 worktrees go in `.worktrees/` (git-ignored) so they inherit the repo `.env` without copying the key.
+- 2026-12-19: Phase 1 read-only check (Brave window): get_ui_controls 1406 → 206 ms (6.8×), find_element 1975 → 416 ms (4.7×). Off-screen elements are now skipped. Unlabeled edit fields show "(text field)" instead of placeholder text (UIA Name only), accepted since this becomes the fallback in Phase 3.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

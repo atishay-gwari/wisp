@@ -186,7 +186,7 @@ class AgentRunner:
             # where it is and show a tooltip beside it explaining the step.
             self._spinner.hide()
             self._show_tooltip(self._cursor._x, self._cursor._y, label, detail)
-            time.sleep(0.25)
+            time.sleep(getattr(config, "KEY_SETTLE_SEC", 0.25))
 
         else:
             self._spinner.update(f"{label}  {detail}")
