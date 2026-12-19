@@ -19,3 +19,5 @@ dependencies:
       - pyperclip>=1.8.2,<2
       - pyttsx3>=2.90,<3
       - pyinstaller>=6.0,<7
+      - pytest>=8,<9
+      - pytest-mock>=3.12,<4

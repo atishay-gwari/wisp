@@ -1,0 +1,168 @@
+# Wisp upgrade: speed → agent-desktop → Windows + macOS
+
+Living document. A box is ticked only after Opus has reviewed the Sonnet subagent's diff and re-run the tests.
+Branch: `wisp-speed-xplat` · Backup: tag `backup/pre-upgrade` (and branch `wip/latency-prompt`) · Phase tags: `phase-N-done`
+
+---
+
+## 1. Why
+
+| Problem | Where | Fix |
+|---|---|---|
+| A ~150 KB screenshot is sent on most model calls | `ai/agent.py` | Send a compact element list from the accessibility tree; screenshots only as fallback |
+| UI reads are slow (Python walks the whole UIA tree; cache cleared every call) | `tools/uia.py` | Phase 1: cache + scoped walk. Phase 3: replace with agent-desktop (native) |
+| Fixed sleeps after every action | `executor/agent_runner.py` | Config-driven, shortened |
+| Windows-only (9 files call win32 / `ctypes.windll`) | see §3 | Move behind `wisp_platform/` with `windows.py` and `mac.py` |
+
+The AI model does not change: **gemini-2.5-flash via OpenRouter** (fallbacks: flash-lite, gpt-4o-mini).
+**agent-desktop** (vercel-labs, Apache-2.0) is not an AI model. It is a native library that reads the OS accessibility tree (Windows UIA, macOS AX) and performs actions on elements.
+
+---
+
+## 2. Architecture
+
+### Current: one agent step
+
+```
+ai/agent.py run_agent()
+  → model gets: prompt + screenshot (~150 KB JPEG)
+  → model guesses pixels: click(x, y)
+  → _args_to_screen()                       image px → screen px (core/capture.coord_space)
+  → executor/agent_runner._handle_tool()    animate cursor, sleep, pyautogui click
+  → maybe screenshot() or get_ui_controls() (slow Python UIA walk) → next model call
+```
+
+### Target: one agent step
+
+```
+ai/agent.py run_agent()
+  → model gets: prompt + element list (text, a few KB)
+        e1 button "Save" · e2 edit "Search" · e3 tab "Display"
+     (a11y/client.py → agent_desktop_ffi in-process: ad_snapshot, no process per step)
+  → model picks: click_ref("e1")
+  → executor/agent_runner._handle_tool()
+        ref → bounds (from snapshot) → screen px → animate the glowing cursor there
+        a11y.act(e1, "click")   (headless)  — or pyautogui at the centre when the action
+                                               can't run headless (right/double-click, drag, hover)
+        STALE_REF → re-snapshot, match role+name, retry once
+  → next step: fresh element list. Screenshot only if the tree is thin or the model asks.
+```
+
+### Target layout
+
+```
+ai/agent.py            agent loop, tool schema, prompt (shared)
+executor/agent_runner  tool dispatch + cursor animation (shared)
+a11y/
+  client.py            agent-desktop wrapper (FFI first, `agent-desktop mcp` fallback)
+  tree.py              snapshot → compact rows + ref→bounds map
+wisp_platform/         (not `platform/` — that would shadow Python's stdlib module)
+  __init__.py          picks windows.py or mac.py by sys.platform
+  base.py              Protocol: virtual_screen, primary_size, cursor_pos, foreground_app,
+                       bring_to_front, KeyWatcher (Esc/F9/Space/Enter/S), enable_blur
+  windows.py           all win32 / ctypes.windll code lives here only
+  mac.py               pyobjc (AppKit/Quartz)
+core/                  overlay, cursor, panels, capture, FSM (shared, Qt)
+tools/actions.py       pyautogui input (shared, also the headless fallback)
+tools/uia.py           pywinauto backend, kept as fallback until Phase 6
+tests/                 offline pytest suite
+bench/                 timing harness (live, Phase 7)
+```
+
+### Rules that never change
+1. **Coordinates:** the model sees image pixels only. Conversion happens at the tool boundary through `core/capture.coord_space`. agent-desktop bounds are screen pixels and are converted with `to_image` before the model sees them.
+2. **Threads:** Qt objects are touched only on the main thread, through `overlay.run_on_main`.
+3. **Safety:** Safe Mode, F9 pause and Esc cancel keep working at every phase.
+4. **Rollback:** every new path sits behind a `config.py` flag (`A11Y_BACKEND`, `SCREENSHOT_FALLBACK`).
+5. `.env` is never read or written by tooling.
+
+---
+
+## 3. Windows-only code to move (Phase 4)
+
+| File | Windows API |
+|---|---|
+| `context/detector.py` | win32gui, win32process, psutil |
+| `core/win_acrylic.py` | SetWindowCompositionAttribute |
+| `core/overlay.py` | GetSystemMetrics (virtual screen) |
+| `core/confirm_dialog.py` | GetAsyncKeyState, GetSystemMetrics |
+| `core/input_dialog.py` | GetSystemMetrics, SetForegroundWindow |
+| `core/loading.py` | GetSystemMetrics |
+| `core/capture.py` | GetCursorPos |
+| `executor/agent_runner.py` | GetAsyncKeyState (Esc/F9), GetSystemMetrics |
+| `tools/uia.py` | win32gui, pywinauto (replaced by agent-desktop) |
+
+---
+
+## 4. Tracker
+
+### Phase 0: Foundations
+- [x] 0.1 Tag `backup/pre-upgrade`; pytest + pytest-mock in `requirements-dev.txt` / `environment.yml`, installed
+- [x] 0.2 This document
+- [ ] 0.3 `tests/` offline suite pinning current behaviour (CoordSpace, agent helpers, run_agent with a fake client, AppFSM, dispatch routing)
+- [ ] 0.4 `bench/run_bench.py`: Notepad line · Night light on (reset off before/after) · Explorer → Documents; results → `bench/results.csv`
+- [ ] 0.5 Offline dry run of the bench with a fake model and mocked actions
+- [ ] Tag `phase-0-done`, push
+
+### Phase 1: Faster pywinauto (fallback backend)
+- [ ] 1.1 `tools/uia.py`: per-HWND cache, scoped walk with time budget and node cap
+- [ ] 1.2 Remove the fixed `time.sleep(0.25)` for keyboard tooltips (config-driven)
+- [ ] 1.3 Tests: mocked UIA tree, cache reuse, budget respected
+- [ ] Tag `phase-1-done`, push
+
+### Phase 2: agent-desktop proof of concept (go/no-go)
+- [ ] 2.1 Install agent-desktop; locate `agent_desktop_ffi.dll` + header
+- [ ] 2.2 `a11y/client.py` (ctypes; MCP fallback)
+- [ ] 2.3 Read-only probe of Notepad / Settings / Explorer: time, size, bounds vs mss pixels
+- [ ] 2.4 Decision recorded below
+- [ ] Tag `phase-2-done`, push
+
+### Phase 3: Element list instead of screenshots
+- [ ] 3.1 `a11y/tree.py`: compact rows (≤150), ref→bounds
+- [ ] 3.2 `ai/agent.py`: `snapshot`, `click_ref`, `type_ref`, `set_value_ref`; element list first; screenshot only when thin/asked
+- [ ] 3.3 `executor/agent_runner.py`: bounds → cursor animation → act; pyautogui fallback; STALE_REF retry
+- [ ] 3.4 `config.A11Y_BACKEND` switch
+- [ ] 3.5 Tests with a fake client
+- [ ] Tag `phase-3-done`, push
+
+### Phase 4: `wisp_platform/` layer
+- [ ] 4.1 `base.py` Protocol + selector
+- [ ] 4.2 `windows.py` holds all code from §3
+- [ ] 4.3 Call sites switched; pynput `KeyWatcher` replaces GetAsyncKeyState pollers
+- [ ] 4.4 `config.UI_FONT` per platform
+- [ ] 4.5 Tests: no `windll`/`win32` outside `wisp_platform/windows.py`; Protocol conformance; KeyWatcher
+- [ ] Tag `phase-4-done`, push
+
+### Phase 5: macOS
+- [ ] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check)
+- [ ] 5.2 `requirements-mac.txt`
+- [ ] 5.3 Cmd+Shift+Space hotkey on macOS
+- [ ] 5.4 Tests with mocked pyobjc
+- [ ] 5.5 `docs/MAC_TESTING.md`
+- [ ] Tag `phase-5-done`, push · [ ] user verified on a Mac
+
+### Phase 6: Cleanup
+- [ ] 6.1 Remove `tools/uia.py` (if Phase 3 shipped); update CLAUDE.md, ARCHITECTURE.md, README.md
+
+### Phase 7: Live timing (one session, user OK first)
+- [ ] 7.1 Time `main`, `backup/pre-upgrade`, `phase-1/3/4-done`, branch head: 3 tasks × 2 runs (git worktrees)
+- [ ] 7.2 Fill in the results table; fix any regression
+- [ ] 7.3 Visual check with the user watching
+
+---
+
+## 5. Results (filled in during Phase 7)
+
+| Build | Notepad (s / calls / ok) | Night light (s / calls / ok) | Explorer (s / calls / ok) |
+|---|---|---|---|
+| `main` (original) | | | |
+| `backup/pre-upgrade` (latency prompt) | | | |
+| `phase-1-done` | | | |
+| `phase-3-done` | | | |
+| `phase-4-done` | | | |
+| head | | | |
+
+## 6. Decisions log
+- 2026-12-19: Settings benchmark task = turn on Night light (reset off automatically).
+- 2026-12-19: Push the branch + tag after each phase; live timing batched into Phase 7; user has a Mac for Phase 5.
+- 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).
