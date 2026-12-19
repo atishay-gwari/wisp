@@ -138,7 +138,8 @@ class NotepadTask(Task):
     id = "notepad"
 
     def __init__(self, pids_fn: Callable = None, texts_fn: Callable = None,
-                 terminate_fn: Callable = None):
+                 terminate_fn: Callable = None, titles_fn: Callable = None):
+        self._titles = titles_fn or (lambda: list(_list_windows("Notepad").values()))
         self._pids = pids_fn or (lambda: _running_pids("notepad.exe"))
         self._texts = texts_fn or _notepad_texts
         self._terminate = terminate_fn or _terminate_pids
@@ -147,7 +148,8 @@ class NotepadTask(Task):
 
     def prompt(self, token: str) -> str:
         self.token = token
-        return f"Open Notepad and type this line: Wisp benchmark {token}"
+        return (f"Open Notepad, create a new tab (Ctrl+N), and type this line: "
+                f"Wisp benchmark {token}")
 
     def precheck(self) -> None:
         running = self._pids()
@@ -173,6 +175,14 @@ class NotepadTask(Task):
     def cleanup(self) -> None:
         if self.pids_before is None:      # precheck never completed -> touch nothing
             return
+        try:      # never close/save anything here: only warn about unsaved restored tabs
+            for title in self._titles():
+                t = title.lstrip()
+                if t.startswith("*") and not t.lower().startswith("*untitled"):      # *Untitled = the run's own new tab
+                    print(f"WARNING: Notepad window titled {title!r} has unsaved changes "
+                          "(a restored tab?). Open Notepad and DISCARD it; Wisp did not save or close it.")
+        except Exception as e:      # noqa: BLE001
+            print(f"(could not check Notepad titles: {e!r})")
         new = set(self._pids()) - self.pids_before
         if new:
             self._terminate(new)

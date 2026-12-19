@@ -246,7 +246,10 @@ def main():
     signal.signal(signal.SIGINT, _handle_sigint)
 
     threading.Thread(target=start_hotkey_listener, daemon=True).start()
-    overlay.start()
+    try:
+        overlay.start()
+    finally:
+        _close_a11y()      # Qt loop ended (quit / Ctrl+C): wipe now, atexit is the backstop
 
 
 _PERMISSION_PANES = {
@@ -282,13 +285,24 @@ def _permission_problem() -> str:
     return msg
 
 
+def _close_a11y():
+    """Close the provider and wipe agent-desktop's snapshot dir. Idempotent."""
+    try:
+        from a11y.provider import reset_provider
+        reset_provider()
+    except Exception as e:      # noqa: BLE001
+        _logger.warning("a11y close failed: %s", e)
+
+
+atexit.register(_close_a11y)      # every exit path, including Ctrl+C and errors
+
+
 def _warm_a11y():
     try:
         from a11y.provider import get_provider
         provider = get_provider()
         if provider is None:
             return
-        atexit.register(provider.close)
         provider.warm()
     except Exception as e:      # noqa: BLE001 - never block or crash startup
         _logger.warning("a11y warm-up failed: %s", e)

@@ -539,9 +539,15 @@ class McpClient:
         return self.call_tool(tool, args)
 
     def close(self) -> None:
-        if self._closed:
-            return
+        already = self._closed
         self._closed = True
+        try:
+            if not already:
+                self._shutdown_proc()
+        finally:
+            wipe_snapshots()      # always, even if the subprocess already died
+
+    def _shutdown_proc(self) -> None:
         proc = self._proc
         try:
             proc.stdin.close()
@@ -561,7 +567,6 @@ class McpClient:
         for slot in list(self._pending.values()):
             slot.setdefault("msg", None)
             slot["event"].set()
-        wipe_snapshots()
 
 
 # -----------------------------------------------------------------------

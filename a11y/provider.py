@@ -151,6 +151,10 @@ class AgentDesktopProvider:
                 c.close()
             except Exception:
                 pass
+        try:      # always wipe leftover snapshot refmaps (they hold full element values)
+            _client_mod.wipe_snapshots()
+        except Exception:      # noqa: BLE001
+            pass
 
 
 def _app_name(data: dict) -> str:

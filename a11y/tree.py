@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import fnmatch
+import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -30,6 +32,71 @@ SECRET_STATES = {"protected", "password", "secure"}
 def _is_secret(role: str, name: str, states: List[str]) -> bool:
     return ("password" in role or bool(SECRET_STATES.intersection(states))
             or (role in ("textfield", "searchfield") and "password" in name.lower()))
+
+
+# -----------------------------------------------------------------------
+# Secret redaction — applied to every name/value/title before it can reach the model or logs
+# -----------------------------------------------------------------------
+
+REDACTED = "[redacted]"
+
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+_KV = re.compile(
+    r"(?P<key>[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|bearer"
+    r"|auth(?:orization)?(?![A-Za-z]))[A-Za-z0-9_.-]*)(?P<sep>\s*[:=]\s*)"
+    r"[\"']?(?:Bearer\s+)?[^\s\"']+", re.I)
+_TOKEN_PATTERNS = [re.compile(p) for p in (
+    r"sk-[A-Za-z0-9_-]{16,}",
+    r"(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}",
+    r"AKIA[0-9A-Z]{16}",
+    r"xox[abpr]-[A-Za-z0-9-]{10,}",
+    r"AIza[0-9A-Za-z_-]{30,}",
+    r"eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}",
+)]
+_LONG_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-])")
+
+
+def _kv_sub(m):
+    if m.group(0).endswith(REDACTED):
+        return m.group(0)
+    return m.group("key") + m.group("sep") + REDACTED
+
+
+def _entropy_sub(m):
+    t = m.group(0)
+    if (any(c.isalpha() for c in t) and any(c.isdigit() for c in t) and len(set(t)) >= 12):
+        return REDACTED
+    return t
+
+
+def redact(text):
+    """Replace secret-looking substrings with [redacted]. Non-strings pass through."""
+    if not isinstance(text, str) or not text:
+        return text
+    if _PEM.search(text):
+        return REDACTED
+    text = _KV.sub(_kv_sub, text)
+    for pat in _TOKEN_PATTERNS:
+        text = pat.sub(REDACTED, text)
+    return _LONG_TOKEN.sub(_entropy_sub, text)
+
+
+# Documents that hold secrets: when one is open, no field VALUES reach the model.
+SENSITIVE_FILE_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed25519",
+                           "credentials", ".npmrc", ".pypirc", "secrets.*", "*.kdbx")
+_TITLE_SPLIT = re.compile(r"\s+[-\u2013\u2014|]\s+")
+_TEXT_ROLES = {"textfield", "document", "editor", "edit", "textarea", "searchfield"}
+
+
+def sensitive_filename(text):
+    """The secrets-file name found in a window/tab title (e.g. '*.env - Notepad' -> '.env'),
+    or None."""
+    for seg in _TITLE_SPLIT.split(text or ""):
+        seg = seg.strip().lstrip("*\u25cf\u2022 ").strip()
+        base = re.split(r"[\\/]", seg)[-1].strip().lower()
+        if base and any(fnmatch.fnmatchcase(base, p) for p in SENSITIVE_FILE_PATTERNS):
+            return base
+    return None
 
 
 # Roles that make up long lists (files, tree rows...).  Trimmed first when over the limit.
@@ -82,6 +149,8 @@ class Snapshot:
     source: str = "agent-desktop"          # "agent-desktop" | "uia"
     snapshot_id: Optional[str] = None
     taken_at: float = field(default_factory=time.time)
+    sensitive: bool = False                # a secrets file is open: field values are hidden
+    sensitive_file: str = ""
 
     def get(self, element_id: str) -> Optional[Element]:
         key = (element_id or "").strip().lower()
@@ -122,7 +191,7 @@ def _build(raw: Iterable[dict], app: str, title: str, complete: bool, source: st
         if HIDDEN_STATES.intersection(states):
             continue
         role = (r.get("role") or "").lower()
-        name = (r.get("name") or "").strip()
+        name = redact((r.get("name") or "").strip())
         key = (role, name, (x, y, w, h))
         if key in seen:
             continue
@@ -131,12 +200,26 @@ def _build(raw: Iterable[dict], app: str, title: str, complete: bool, source: st
         if _is_secret(role, name, states):
             value = None
         value = value if isinstance(value, str) else (None if value is None else str(value))
+        value = redact(value)
         idx = len(elements)
         elements.append(Element(id=f"e{idx + 1}", ref=r.get("ref"), role=role, name=name,
                                 value=value, states=states,
                                 bounds=(int(x), int(y), int(w), int(h)), index=idx))
-    return Snapshot(elements=elements, app=app or "", title=title or "", complete=complete,
-                    source=source, snapshot_id=snapshot_id)
+    # Sensitive document open (window title, or the selected tab / a document's name)?
+    secret_file = sensitive_filename(title)
+    if not secret_file:
+        for e in elements:
+            if (e.role == "tab" and "selected" in e.states) or e.role in _TEXT_ROLES:
+                secret_file = sensitive_filename(e.name)
+                if secret_file:
+                    break
+    if secret_file:
+        for e in elements:
+            if e.role in _TEXT_ROLES:
+                e.value = None
+    return Snapshot(elements=elements, app=redact(app or ""), title=redact(title or ""),
+                    complete=complete, source=source, snapshot_id=snapshot_id,
+                    sensitive=bool(secret_file), sensitive_file=secret_file or "")
 
 
 def from_agent_desktop(data: dict) -> Snapshot:
@@ -251,6 +334,8 @@ def to_rows(snapshot: Snapshot, limit: Optional[int] = None) -> str:
     if hidden:
         head += f", showing {len(chosen)}"
     head += ")"
+    if snapshot.sensitive:
+        head += " (values hidden: sensitive file open)"
     if not snapshot.complete:
         head += " [partial: page is larger than what was read]"
     lines = [head] + [_row(e) for e in chosen]

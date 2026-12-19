@@ -13,6 +13,7 @@ and the bench on a worker thread.
 from __future__ import annotations
 
 import argparse
+import atexit
 import contextlib
 import csv
 import datetime as _dt
@@ -120,6 +121,21 @@ def load_wisp(root, patcher: Patcher) -> SimpleNamespace:
     import context.detector as detector
     return SimpleNamespace(config=config, AgentRunner=AgentRunner, llm=llm_mod,
                            capture=capture, detector=detector, root=root)
+
+
+def close_a11y() -> None:
+    """Close the agent-desktop provider and wipe its snapshot dir (they hold full element
+    values). Safe to call repeatedly, with or without a provider, on any exit path."""
+    try:
+        from a11y import provider as prov
+        prov.reset_provider()
+    except Exception as e:      # noqa: BLE001 - older tags may lack a11y/; never mask a real error
+        print(f"(a11y cleanup skipped: {e!r})")
+    try:
+        from a11y.client import wipe_snapshots
+        wipe_snapshots()
+    except Exception:      # noqa: BLE001
+        pass
 
 
 def install_call_counter(wisp, patcher: Patcher) -> dict:
@@ -475,6 +491,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     out = args.out or (DEFAULT_DRY_OUT if args.dry_run else DEFAULT_OUT)
     names = [n.strip() for n in args.tasks.split(",") if n.strip()]
     patcher = Patcher()
+    atexit.register(close_a11y)         # last resort (os-level exits, unhandled errors)
     try:
         wisp = load_wisp(args.wisp_root, patcher)
         commit = git_commit(wisp.root)
@@ -499,6 +516,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
         rows = _run_with_ui(wisp, _go) if args.show_ui else _go()
     finally:
+        if not args.dry_run:
+            close_a11y()          # normal, exception, Ctrl+C, Esc-cancel and --show-ui exits
         patcher.restore()
 
     print()
@@ -530,6 +549,8 @@ def _run_with_ui(wisp, work: Callable):
         except BaseException as e:      # noqa: BLE001 - re-raised on the main thread below
             box["error"] = e
         finally:
+            if not getattr(wisp, "dry_run", False):
+                close_a11y()      # before the Qt loop quits: the main-thread exit path may not unwind
             overlay.stop()
 
     t = threading.Thread(target=worker, name="bench-worker", daemon=True)

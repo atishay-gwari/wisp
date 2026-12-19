@@ -89,6 +89,9 @@ Act on elements BY ID with the element tools (click_element, toggle_element, typ
 Every response MUST contain at least one tool call; never reply with only a plan or explanation.
 ALWAYS use ids from the LATEST element list only — ids change after every action.
 Every element action needs target = the element's name exactly as listed; the action is refused if it doesn't match.
+type_into ADDS text; set_value REPLACES everything — only use set_value when the user asked to replace or
+clear a field. If the app opened an existing document but the task is to write new text, create a new
+document first (e.g. press_keys("ctrl+n")).
 Bracketed states show the current state: check them BEFORE toggling and to verify success.
 If the target isn't listed, call find_elements(text) — it also searches list items that aren't shown.
 If it is still missing, or the list looks wrong or empty, call screenshot() and use the pixel tools

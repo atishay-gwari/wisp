@@ -153,4 +153,5 @@ A11Y_SLOW_SNAPSHOT_SEC = 1.5     # a snapshot slower than this may be reused aft
 A11Y_MAX_DEPTH = None            # agent-desktop tree depth; None = its default (10). Measured on VS Code: depth 6 saves ~0.7 s but drops the explorer tree
 A11Y_INTERACTIVE_ONLY = True     # snapshot only interactive elements (False made no measurable speed difference)
 A11Y_COMPACT = True              # compact snapshot output (False made no measurable speed difference)
+DEBUG_LOG_MODEL_INPUT = False     # True: append each element list exactly as sent to the model (post-redaction) to logs/model_input.log (local only)
 A11Y_THIN_TREE = 5              # fewer interactive elements than this -> attach a screenshot

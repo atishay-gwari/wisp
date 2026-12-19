@@ -123,6 +123,13 @@ class AgentRunner:
                 logging.getLogger("assistant-cursor").warning(err)
                 return {"ok": False, "error": err}
 
+        if name == "type_text" and self._observer is not None:
+            err = guards.sensitive_refusal(getattr(self._observer, "snapshot", None), self._task)
+            if err:
+                log(f"[refused] {err}")
+                logging.getLogger("assistant-cursor").warning(err)
+                return {"ok": False, "error": err}
+
         x, y = self._sw / 2, self._sh / 2
         tool = registry.get(name)
 
@@ -156,7 +163,10 @@ class AgentRunner:
                 err = ("missing required argument: target - the element's visible name as "
                        "listed (e.g. \"Night light\")")
             else:
-                err = guards.target_mismatch(self._observer.element(args.get("id", "")), target)
+                err = (guards.sensitive_refusal(getattr(self._observer, "snapshot", None), self._task)
+                       or guards.target_mismatch(self._observer.element(args.get("id", "")), target)
+                       or guards.overwrite_refusal(self._observer.element(args.get("id", "")),
+                                                   ELEMENT_ACTIONS.get(name), self._task))
             if err:                  # refusal: no animation, not a step
                 log(f"[refused] {err}")
                 logging.getLogger("assistant-cursor").warning(err)

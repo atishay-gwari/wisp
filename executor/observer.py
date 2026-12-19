@@ -35,6 +35,20 @@ def snapshot_signature(snap):
     return (snap.app, snap.title, len(snap.elements), rows)
 
 
+def _debug_log_input(text: str) -> None:
+    """Local-only: append the element text exactly as sent to the model (already redacted)."""
+    if not getattr(config, "DEBUG_LOG_MODEL_INPUT", False):
+        return
+    try:
+        import os
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "model_input.log"), "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n{text}\n")
+    except Exception as e:      # noqa: BLE001 - debug aid must never break a step
+        log.warning("model_input log failed: %s", e)
+
+
 class Observer:
     def __init__(self, provider):
         self._provider = provider
@@ -133,6 +147,7 @@ class Observer:
                       or (snap.complete is False and n < _PARTIAL_MIN))
         if reused:
             text = _REUSED_NOTE + "\n" + text
+        _debug_log_input(text)
         image, size = None, None
         if need_image:
             image, size = self._image(image_b64)

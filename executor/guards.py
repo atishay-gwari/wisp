@@ -67,3 +67,36 @@ def target_mismatch(element, target):
     shown = getattr(element, "name", "") or getattr(element, "value", "")
     return (f'refused: {element.id} is {element.role} "{shown}", not "{target}". '
             f'Use the id whose name matches, or find_elements("{target}").')
+
+
+# ---- never overwrite existing text unless asked; never act inside a secrets file ----
+
+_REPLACE_WORDS = re.compile(
+    r"\b(replace[sd]?|replacing|clear(?:s|ed|ing)?|change[sd]?|changing|overwrit(?:e[sd]?|ing)|"
+    r"edit(?:s|ed|ing)?|update[sd]?|updating|renam(?:e[sd]?|ing)|sets?)\b", re.I)
+
+
+def task_allows_replace(task: str) -> bool:
+    return bool(_REPLACE_WORDS.search(task or ""))
+
+
+def overwrite_refusal(element, action: str, task: str):
+    """Refuse set_value on a non-empty element unless the task asks to replace/clear/change it."""
+    if action != "set_value" or task_allows_replace(task):
+        return None
+    if not str(getattr(element, "value", "") or "").strip():
+        return None
+    return (f"refused: {element.id} already has text; set_value would replace it. "
+            "Use type_into to add text, or ask the user.")
+
+
+def sensitive_refusal(snapshot, task: str):
+    """Refuse any action while a secrets file (.env, *.pem ...) is in focus, unless the task names it."""
+    if snapshot is None or getattr(snapshot, "sensitive", False) is not True:
+        return None
+    name = str(getattr(snapshot, "sensitive_file", "") or "").lower()
+    if name and name in (task or "").lower():
+        return None
+    return (f"refused: the focused window is a sensitive file ({name or 'secrets file'}); "
+            "I won't read or change it. open_app a new document (or press_keys('ctrl+n') for "
+            "a new tab), or ask the user.")

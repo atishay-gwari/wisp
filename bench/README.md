@@ -17,6 +17,11 @@ python -m bench.run_bench --wisp-root <checkout> --label <name> --runs 2 \
 - Config overrides applied: selection capture, session memory, Safe Mode, TTS all off.
 - Rows are appended to the CSV (`timestamp,label,commit,task,run,seconds,model_calls,steps,success,cancelled,error,notes`); commit it.
 - Close Notepad and any Explorer window titled "Documents" first (prechecks skip the run otherwise).
+- Notepad: Windows 11 restores your previous tabs. The task asks for a NEW tab (Ctrl+N), but if a restored
+  document (e.g. a file with secrets) is active Wisp now refuses to act in a sensitive file. At cleanup the bench
+  prints a loud `WARNING` for any Notepad window titled `*<file>` (unsaved restored tab); it never saves or closes
+  it for you - open Notepad and discard that change yourself.
+- The agent-desktop state dir (`<tmp>/wisp-a11y/snapshots`, full element values) is wiped on every bench exit path.
 - Night light: your original state is recorded at the first precheck and restored at the very end.
   It is toggled headlessly through the Settings UIA Toggle pattern; Settings windows are closed with WM_CLOSE.
 - Cleanup only closes/terminates things the run created (new notepad.exe PIDs, new Explorer windows). `explorer.exe` is never killed.
