@@ -17,13 +17,13 @@ OPEN = "Open Notepad and type hi"
 @pytest.mark.parametrize("keys", ["alt+f4", "ALT + F4", "ctrl+w", "Control-Shift-W", "ctrl+q"])
 def test_closers_refused(keys):
     err = guards.closing_refusal(keys, OPEN, "win32")
-    assert err and err.startswith("refused:") and "press_keys('win')" in err
+    assert err and err.startswith("refused:") and "open_app(" in err
 
 
 def test_cmd_closers_refused_on_darwin():
     for k in ("cmd+w", "Command+Q", "win+q"):
         err = guards.closing_refusal(k, OPEN, "darwin")
-        assert err and "cmd+space" in err
+        assert err and "open_app(" in err
     assert guards.closing_refusal("cmd+q", OPEN, "win32") is not None  # in set regardless
 
 
@@ -57,9 +57,12 @@ def test_runner_refuses_without_dispatch(monkeypatch):
 def test_prompts_have_opening_apps_rule():
     from ai import prompts
     for p in (prompts.SYSTEM_PROMPT, prompts.SYSTEM_PROMPT_ELEMENTS):
-        assert 'press_keys("win")' in p
+        assert 'open_app("<app name>")' in p and "ONE step" in p
+        assert 'press_keys("win")' not in p
         assert "Never close, minimize or quit" in p
     assert "Open Notepad and type hello" in prompts.SYSTEM_PROMPT_ELEMENTS
+    assert 'open_app(name="Notepad")' in prompts.SYSTEM_PROMPT_ELEMENTS
+    assert "BATCH steps" in prompts.SYSTEM_PROMPT_ELEMENTS
 
 
 def test_bench_log_callback_errors_do_not_abort(monkeypatch, tmp_path):

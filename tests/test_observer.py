@@ -65,7 +65,8 @@ def test_partial_tree_under_20_gets_image(shots):
     assert O.Observer(Prov(snap(25, complete=False))).observe()["image_b64"] is None
 
 
-def test_passed_image_not_recaptured(shots, restore_coord_space):
+def test_passed_image_not_recaptured(shots, restore_coord_space, monkeypatch):
+    monkeypatch.setattr(O._capture, "needs_recapture", lambda: False)
     restore_coord_space.img_w, restore_coord_space.img_h = 800, 450
     r = O.Observer(Prov(snap(1))).observe(None, "GIVEN")
     assert r["image_b64"] == "GIVEN" and r["image_size"] == (800, 450) and not shots
@@ -186,3 +187,97 @@ def test_no_polling_when_first_observe_even_if_settle(shots, clock):
     ob = O.Observer(Prov(named("a.exe", "Start")))
     ob.observe(settle=True)
     assert clock == []
+
+
+# ---- skip rule (reuse a slow, unchanged list after keyboard-only turns) and settle rule ----
+
+def fg(handle=1, proc="code.exe", title="doc - VS Code"):
+    return NS(handle=handle, process_name=proc, title=title)
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+@pytest.fixture
+def world(monkeypatch):
+    """Fake foreground window + clock; provider calls advance the clock by `take_sec`."""
+    w = NS(fg=fg(), clock=Clock(), take_sec=0.0, takes=0)
+    monkeypatch.setattr(O.plat, "foreground_app", lambda: w.fg)
+    monkeypatch.setattr(O, "time", NS(monotonic=w.clock.monotonic, sleep=w.clock.sleep))
+
+    class SlowProv(Prov):
+        def snapshot(self, app_hint=None):
+            w.takes += 1
+            w.clock.t += w.take_sec
+            return super().snapshot(app_hint)
+
+    w.Prov = SlowProv
+    return w
+
+
+def test_reuse_slow_unchanged_after_keyboard_only(world, shots):
+    world.take_sec = config.A11Y_SLOW_SNAPSHOT_SEC + 1.0
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe("code.exe")
+    assert world.takes == 1
+    r = ob.observe("code.exe", settle=True, keyboard_only=True)
+    assert world.takes == 1                                  # no new snapshot
+    assert r["text"].startswith("(unchanged window — list from previous step)\n")
+    assert "e1 button" in r["text"]
+
+
+@pytest.mark.parametrize("why", ["fast", "not_keyboard", "title", "handle", "force", "opened"])
+def test_no_reuse_when_any_condition_fails(world, shots, why):
+    world.take_sec = 0.2 if why == "fast" else config.A11Y_SLOW_SNAPSHOT_SEC + 1.0
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe("code.exe")
+    kw = dict(keyboard_only=why != "not_keyboard", force=why == "force", opened_app=why == "opened")
+    if why == "title":
+        world.fg = fg(title="doc* - VS Code")
+    if why == "handle":
+        world.fg = fg(handle=2)
+    r = ob.observe("code.exe", settle=False, **kw)
+    assert world.takes == 2
+    assert "unchanged window" not in r["text"]
+
+
+def test_no_reuse_when_foreground_unknown(world, shots):
+    world.take_sec = 3.0
+    world.fg = None
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe()
+    ob.observe(keyboard_only=True)
+    assert world.takes == 2
+
+
+def test_settle_skipped_when_foreground_changed(world, shots, monkeypatch):
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe("code.exe")
+    world.fg = fg(handle=9, proc="notepad.exe", title="Untitled - Notepad")
+    r = ob.observe("notepad.exe", settle=True)        # same list contents: would poll if unchanged window
+    assert world.takes == 2 and r["snapshot"] is not None   # one snapshot, no settle polling
+
+
+def test_settle_skipped_after_open_app(world, shots):
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe("code.exe")
+    ob.observe("notepad.exe", settle=True, opened_app=True)
+    assert world.takes == 2
+
+
+def test_settle_polls_same_window_capped(world, shots, monkeypatch):
+    monkeypatch.setattr(config, "A11Y_SETTLE_POLL_SEC", 0.25)
+    monkeypatch.setattr(config, "A11Y_SETTLE_MAX_SEC", 1.0)
+    ob = O.Observer(world.Prov(snap(8)))
+    ob.observe("code.exe")
+    ob.observe("code.exe", settle=True)               # identical signature every time
+    assert world.takes == 1 + 1 + 4                   # 1st observe, 1st take, then polls until cap
+    assert world.clock.t <= 1.0 + 0.25

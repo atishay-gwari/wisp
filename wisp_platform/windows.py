@@ -5,6 +5,7 @@
 import ctypes
 import logging
 import threading
+import time
 from typing import Any, Callable, Optional
 
 from wisp_platform.base import AppInfo
@@ -80,6 +81,84 @@ def list_windows() -> list:
 
     win32gui.EnumWindows(_enum, None)
     return found
+
+
+def window_rect(handle: Any) -> Optional[tuple]:
+    """(left, top, right, bottom) in screen pixels, or None for a missing/minimized window."""
+    try:
+        import win32gui
+        if handle is None or win32gui.IsIconic(handle):
+            return None
+        left, top, right, bottom = win32gui.GetWindowRect(handle)
+        return (left, top, right, bottom) if right > left and bottom > top else None
+    except Exception:
+        return None
+
+
+# ---- open_app: Start menu -> type name -> Enter, then wait for a new foreground window ----
+
+_START_HOSTS = {"searchhost.exe", "startmenuexperiencehost.exe", "searchapp.exe"}
+_START_WAIT_SEC = 1.5       # how long to wait for the Start menu to take the foreground
+_RESULTS_WAIT_SEC = 0.5     # let search results appear before Enter
+_POLL_SEC = 0.1
+_READY_SEC = 0.2            # brief grace so the new window's UI tree exists
+
+
+def _press(key: str) -> None:
+    import pyautogui
+    pyautogui.press(key)
+
+
+def _write(text: str) -> None:
+    import pyautogui
+    pyautogui.write(text, interval=0)      # real keystrokes (clipboard paste is not reliable in Start)
+
+
+def _is_start_host(app: Optional[AppInfo]) -> bool:
+    return app is not None and (app.process_name or "").lower() in _START_HOSTS
+
+
+def _matches(app: Optional[AppInfo], name: str) -> bool:
+    if app is None or not name:
+        return False
+    want = name.lower()
+    stem = (app.process_name or "").lower().removesuffix(".exe")
+    return bool(stem) and (want in stem or stem in want or want in (app.title or "").lower())
+
+
+def open_app(name: str, timeout: float = 8.0) -> dict:
+    """Open or switch to an app via the Start menu. Waits until a window other than the starting
+    one (and not the Start/Search host) is in the foreground."""
+    name = (name or "").strip()
+    if not name:
+        return {"ok": False, "error": "open_app needs an app name"}
+    t0 = time.monotonic()
+    orig = foreground_app()
+    orig_handle = orig.handle if orig else None
+
+    _press("win")
+    t_start = time.monotonic()
+    while not _is_start_host(foreground_app()) and time.monotonic() - t_start < _START_WAIT_SEC:
+        time.sleep(_POLL_SEC)
+    _write(name)
+    time.sleep(_RESULTS_WAIT_SEC)
+    _press("enter")
+
+    deadline = time.monotonic() + timeout
+    while True:
+        app = foreground_app()
+        if app is not None and not _is_start_host(app) and app.process_name \
+                and (app.handle != orig_handle or _matches(app, name)):
+            time.sleep(_READY_SEC)
+            return {"ok": True, "app": app.process_name, "title": app.title,
+                    "seconds": round(time.monotonic() - t0, 2)}
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_SEC)
+    if _is_start_host(foreground_app()):
+        _press("esc")                      # close a Start menu that is still open
+    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s — "
+            "check the app name, or use the screenshot to see what is on screen"}
 
 
 def browser_url(handle: Any) -> str:

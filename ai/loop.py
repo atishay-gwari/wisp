@@ -16,6 +16,9 @@ from ai.history import (_LIST_MARK, _COMPRESS_AFTER, _image_parts, _expire_eleme
 from ai.coords import _normalize_coords, _args_to_screen, _result_to_image
 
 
+_KEYBOARD_ONLY = frozenset({"press_keys", "type_text"})   # may reuse a slow, unchanged list
+
+
 def run_agent(
     b64_img:    str,
     query:      str,
@@ -54,8 +57,9 @@ def run_agent(
         user_text += f"\n{memory_prefix}\n"
     user_text += f"\nTask: {query}"
 
+    app_hint = getattr(context, "process_name", None)   # follows open_app to the new app
     if element_mode:
-        obs = observer.observe(getattr(context, "process_name", None), b64_img)
+        obs = observer.observe(app_hint, b64_img)
         first = [{"type": "text",
                   "text": user_text + "\n" + _LIST_MARK + "\n" + obs["text"]}]
         first += _image_parts(obs)
@@ -141,6 +145,7 @@ def run_agent(
 
         tool_results   = []
         new_screenshot = None
+        opened_app     = False
 
         for tc in msg.tool_calls:
             if is_cancelled():
@@ -168,6 +173,10 @@ def run_agent(
                 "content": json.dumps(result),
             })
 
+            if name == "open_app" and result.get("ok") and result.get("app"):
+                opened_app = True
+                app_hint = result["app"]
+
             if registry.counts_as_step(name):
                 action_log.append(f"{name}({_args_summary(args)}) → ok={result.get('ok')}")
 
@@ -180,9 +189,12 @@ def run_agent(
         if element_mode:
             names = [tc.function.name for tc in msg.tool_calls]
             if any(registry.changes_screen(n) for n in names) or "refresh_elements" in names:
-                settle = any(registry.changes_screen(n) for n in names)
-                obs = observer.observe(getattr(context, "process_name", None),
-                                       settle=settle, is_cancelled=is_cancelled)
+                changing = [n for n in names if registry.changes_screen(n)]
+                settle = bool(changing) and not opened_app
+                keyboard_only = bool(changing) and all(n in _KEYBOARD_ONLY for n in changing)
+                obs = observer.observe(app_hint, settle=settle, is_cancelled=is_cancelled,
+                                       keyboard_only=keyboard_only, opened_app=opened_app,
+                                       force="refresh_elements" in names)
                 _expire_element_lists(messages)
                 body = "Elements now:\n" + obs["text"]
                 parts = _image_parts(obs)

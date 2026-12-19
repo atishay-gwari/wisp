@@ -8,6 +8,8 @@
 
 import ctypes
 import logging
+import subprocess
+import time
 from typing import Any, Optional
 
 from wisp_platform._pynput_keys import PynputKeyWatcher as KeyWatcher  # noqa: F401  (re-export)
@@ -106,6 +108,66 @@ def list_windows() -> list:
     titled = [w for w in wins if w.get("kCGWindowName")]
     chosen = titled or [w for w in wins if w.get("kCGWindowOwnerName")]
     return [w.get("kCGWindowNumber") for w in chosen]
+
+
+def window_rect(handle: Any) -> Optional[tuple]:
+    """(left, top, right, bottom) in top-left global points from kCGWindowBounds, or None."""
+    try:
+        for w in _on_screen_windows():
+            if w.get("kCGWindowNumber") == handle:
+                b = w.get("kCGWindowBounds") or {}
+                x, y, wd, ht = (float(b.get(k, 0)) for k in ("X", "Y", "Width", "Height"))
+                if wd > 0 and ht > 0:
+                    return (int(round(x)), int(round(y)), int(round(x + wd)), int(round(y + ht)))
+    except Exception:
+        log.debug("window_rect failed", exc_info=True)
+    return None
+
+
+def _spotlight_open(name: str) -> None:
+    """Fallback when `open -a` fails: Spotlight (cmd+space), type the name, Enter."""
+    import pyautogui
+    pyautogui.hotkey("command", "space")
+    time.sleep(0.4)
+    pyautogui.write(name, interval=0)
+    time.sleep(0.5)
+    pyautogui.press("enter")
+
+
+def _same_app(app: Optional[AppInfo], name: str) -> bool:
+    if app is None or not name:
+        return False
+    have, want = (app.process_name or "").lower(), name.lower()
+    return bool(have) and (want in have or have in want)
+
+
+def open_app(name: str, timeout: float = 8.0) -> dict:
+    """Open or switch to an app with `open -a`; wait until it is frontmost."""
+    name = (name or "").strip()
+    if not name:
+        return {"ok": False, "error": "open_app needs an app name"}
+    t0 = time.monotonic()
+    before = foreground_app()
+    try:
+        subprocess.run(["open", "-a", name], timeout=5, check=True, capture_output=True)
+    except Exception:
+        log.info("open -a %r failed; falling back to Spotlight", name, exc_info=True)
+        try:
+            _spotlight_open(name)
+        except Exception as e:
+            return {"ok": False, "error": f"could not open {name!r}: {e}"}
+    deadline = time.monotonic() + timeout
+    while True:
+        app = foreground_app()
+        if app is not None and app.process_name and (
+                _same_app(app, name) or before is None
+                or (app.process_name, app.handle) != (before.process_name, before.handle)):
+            return {"ok": True, "app": app.process_name, "title": app.title,
+                    "seconds": round(time.monotonic() - t0, 2)}
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s"}
 
 
 def browser_url(handle: Any) -> Optional[str]:

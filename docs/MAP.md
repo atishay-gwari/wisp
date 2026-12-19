@@ -19,7 +19,8 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | change per-step cursor, voice, pause and cancel handling | `executor/runner.py` | |
 | change the hotkey, the pipeline or the follow-up prompt | `main.py` | `core/app_state.py` |
 | change Windows or macOS specifics (screen size, keys, blur, active window) | `wisp_platform/` | `wisp_platform/windows.py`, `wisp_platform/base.py` |
-| change screenshot capture or coordinate mapping | `core/capture.py` | `ai/coords.py` |
+| change screenshot capture, which monitor is captured, or coordinate mapping | `core/capture.py` | `ai/coords.py` |
+| change how apps are opened (`open_app`) | `wisp_platform/windows.py`, `wisp_platform/mac.py` | `executor/dispatch.py`, `ai/prompts.py` |
 | change a setting or default | `config.py` | `.env.example` for secrets |
 | test on macOS | `docs/MAC_TESTING.md` | `bench/mac_probe.py`, `bench/tasks_mac.py` |
 | change the benchmark | `bench/run_bench.py`, `bench/tasks.py` | `bench/README.md` |
@@ -36,7 +37,7 @@ Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to o
 | element actions, tree, provider | `tests/test_a11y_act.py`, `tests/test_a11y_tree.py`, `tests/test_a11y_provider.py` |
 | observer | `tests/test_observer.py` |
 | coordinates | `tests/test_capture_coords.py` |
-| platform layer | `tests/test_platform.py` |
+| platform layer, open_app, capture monitor choice | `tests/test_platform.py`, `tests/test_open_app.py` |
 | benchmark harness | `tests/test_bench.py` |
 
 ## Rules that must not break

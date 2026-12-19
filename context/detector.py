@@ -11,6 +11,14 @@ from wisp_platform import plat
 _OWN_TITLES    = {"assistant-cursor-overlay"}
 _OWN_PROC_NAMES = {"python.exe", "python", "python3"}   # the bare names are the macOS ones
 
+def is_own_window(app) -> bool:
+    """True for Wisp's own overlay/panel windows (an AppInfo from plat.foreground_app)."""
+    if app is None:
+        return False
+    return ((app.title or "") in _OWN_TITLES
+            or (app.process_name or "").lower() in _OWN_PROC_NAMES)
+
+
 APP_NAMES = {
     "chrome.exe":   "Google Chrome",
     "msedge.exe":   "Microsoft Edge",

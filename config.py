@@ -149,4 +149,8 @@ A11Y_PREFER_HEADLESS = True      # try UIA-pattern actions (no mouse) before poi
 A11Y_STATE_DIR = None            # agent-desktop state dir (holds snapshot refmaps); None = <tmp>/wisp-a11y, wiped on start/close
 A11Y_SETTLE_POLL_SEC = 0.25      # after a UI-changing turn, re-snapshot this often until the list changes...
 A11Y_SETTLE_MAX_SEC = 1.5        # ...for at most this long (then use the latest snapshot)
+A11Y_SLOW_SNAPSHOT_SEC = 1.5     # a snapshot slower than this may be reused after a keyboard-only turn (window unchanged)
+A11Y_MAX_DEPTH = None            # agent-desktop tree depth; None = its default (10). Measured on VS Code: depth 6 saves ~0.7 s but drops the explorer tree
+A11Y_INTERACTIVE_ONLY = True     # snapshot only interactive elements (False made no measurable speed difference)
+A11Y_COMPACT = True              # compact snapshot output (False made no measurable speed difference)
 A11Y_THIN_TREE = 5              # fewer interactive elements than this -> attach a screenshot

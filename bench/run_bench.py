@@ -161,6 +161,9 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
     for name in ("click", "double_click", "right_click", "type_text", "press_keys",
                  "scroll", "hover", "drag"):
         patcher.set(t_actions, name, _recorder(name))
+    from executor import dispatch as _dispatch      # open_app goes through the platform layer
+    patcher.set(_dispatch.plat, "open_app", lambda n, timeout=8.0: (
+        actions_log.append(("open_app", (n,), {})) or {"ok": True, "app": "dryrun.exe", "title": n}))
 
     buf = io.BytesIO()
     Image.new("RGB", (64, 36), (40, 90, 160)).save(buf, format="JPEG")

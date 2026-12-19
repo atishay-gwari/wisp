@@ -2,7 +2,8 @@
 # Used by: main.py, ai/coords.py, ai/loop.py, executor/observer.py, tools/screen.py, tools/uia.py.
 # Rule: image pixels (what the model sees) and screen pixels (what the OS uses) never mix; convert via coord_space.
 
-# Captures the monitor that currently contains the mouse cursor.
+# Captures the monitor that holds the centre of the foreground window (Wisp's own windows skipped);
+# falls back to the monitor under the mouse cursor when there is no usable foreground window.
 # Images are resized to ≤1280px wide and saved as JPEG at 85% quality
 # to keep payloads ~150 KB instead of multi-megabyte PNGs.
 #
@@ -19,6 +20,7 @@ from PIL import Image
 import mss
 
 import config
+from context.detector import is_own_window
 from wisp_platform import plat
 
 # Defaults; overridden per-capture from config so the user can tune without
@@ -78,9 +80,53 @@ def _monitor_for_cursor(monitors: list) -> dict:
     return monitors[1]
 
 
+def _monitor_containing(monitors: list, x: float, y: float):
+    for m in monitors[1:]:
+        if m["left"] <= x < m["left"] + m["width"] and m["top"] <= y < m["top"] + m["height"]:
+            return m
+    return None
+
+
+def _foreground_center():
+    """Centre (x, y) of the foreground window in screen px, or None (own window / no rect)."""
+    try:
+        app = plat.foreground_app()
+        if app is None or app.handle is None or is_own_window(app):
+            return None
+        rect = plat.window_rect(app.handle)
+        if not rect:
+            return None
+        left, top, right, bottom = rect
+        return (left + right) / 2, (top + bottom) / 2
+    except Exception:
+        return None
+
+
+def target_monitor(monitors: list) -> dict:
+    """Monitor holding the foreground window's centre, else the cursor's monitor."""
+    c = _foreground_center()
+    if c is not None:
+        m = _monitor_containing(monitors, *c)
+        if m is not None:
+            return m
+    return _monitor_for_cursor(monitors)
+
+
+def needs_recapture() -> bool:
+    """True when the foreground window now sits on a different monitor than coord_space maps.
+    The observer calls this before reusing an earlier screenshot, so pixel tools hit the right screen."""
+    try:
+        with mss.mss() as sct:
+            m = target_monitor(sct.monitors)
+    except Exception:
+        return False
+    return (m["left"], m["top"], m["width"], m["height"]) != (
+        coord_space.left, coord_space.top, coord_space.screen_w, coord_space.screen_h)
+
+
 def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
     """
-    Capture the monitor containing the cursor.
+    Capture the monitor holding the foreground window (cursor's monitor as fallback).
 
     Returns:
         image      — full-res PIL Image
@@ -90,7 +136,7 @@ def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
     Side effect: refreshes the module-level `coord_space`.
     """
     with mss.mss() as sct:
-        monitor = _monitor_for_cursor(sct.monitors)
+        monitor = target_monitor(sct.monitors)
         raw = sct.grab(monitor)
 
     image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
@@ -120,5 +166,5 @@ def capture_screen() -> tuple[Image.Image, str, tuple[int, int]]:
 
 def get_screen_resolution() -> tuple[int, int]:
     with mss.mss() as sct:
-        m = _monitor_for_cursor(sct.monitors)
+        m = target_monitor(sct.monitors)
         return m["width"], m["height"]

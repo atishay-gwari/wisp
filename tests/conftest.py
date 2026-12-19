@@ -56,3 +56,10 @@ def fresh_model_availability():
     ai.llm._UNAVAILABLE_MODELS.clear()
     yield
     ai.llm._UNAVAILABLE_MODELS.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_real_foreground(monkeypatch):
+    """Tests never depend on whichever window the developer has focused."""
+    from wisp_platform import plat
+    monkeypatch.setattr(plat, "foreground_app", lambda: None)

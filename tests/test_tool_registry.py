@@ -15,19 +15,19 @@ from executor.runner import AgentRunner
 EXPECTED = json.loads(Path(__file__).with_name("tool_registry_expected.json").read_text("utf-8"))
 
 LEGACY_NAMES = ["screenshot", "find_element", "get_ui_controls", "click", "double_click",
-                "right_click", "type_text", "press_keys", "scroll", "hover", "drag", "done"]
+                "right_click", "type_text", "press_keys", "open_app", "scroll", "hover", "drag", "done"]
 ELEMENT_NAMES = ["click_element", "double_click_element", "right_click_element", "toggle_element",
                  "type_into", "set_value", "select_option", "find_elements", "refresh_elements",
                  "screenshot", "find_element", "click", "double_click", "right_click", "type_text",
-                 "press_keys", "scroll", "hover", "drag", "done"]
+                 "press_keys", "open_app", "scroll", "hover", "drag", "done"]
 ALL_NAMES = list(EXPECTED["tools"])
 ALL_NAMES.remove("bogus")
 
 # sha256 of json.dumps(list) — key order preserved / sorted
-LEGACY_HASH = ("6dbf15528002c9a156c122ffe4182d628c088f87c93bab54cc9f8cbc2729dc01",
-               "d16ca16720cc201cdf30e4f68fc88aef7a4c443b8bef420962ce54f1c3c238cc")
-ELEMENT_HASH = ("4cbb703de5594955b9700813d3a5b175f20fb73b2555de76b9ea8d7aed877529",
-                "dec10e3e1fd90b4cf159b32228ea890ca1ae5201b8c64360aaf8e1061133f860")
+LEGACY_HASH = ("1d40a625c632bbed7e48b7d08a0d6e555e285e95d6416af8149318e07579b8ed",
+               "ced5b53fb768e4a54f2d83d3300d6604f2fd9785db107d74cb2ce2a8269f4012")
+ELEMENT_HASH = ("2ba8024db06b5749097cbee792a5ea77ecc6ee3efb3a7bdc21c4d423c6a88812",
+                "e9aeb19e35dcb3f45380342cd7fb857220d4a55effd4dd3b1a38813cd91e1256")
 
 
 def _legacy():
@@ -73,7 +73,7 @@ def test_label_voice_detail_unchanged(name):
 
 def test_destructive_unchanged():
     assert sorted(DESTRUCTIVE) == ["click", "click_element", "double_click", "double_click_element",
-                                   "drag", "press_keys", "right_click", "right_click_element",
+                                   "drag", "open_app", "press_keys", "right_click", "right_click_element",
                                    "scroll", "select_option", "set_value", "toggle_element",
                                    "type_into", "type_text"]
 
@@ -118,6 +118,7 @@ BEHAVIOUR = {
     "right_click": (True, 1, [11.0, 12.0], True),
     "type_text": (True, 1, None, False),
     "press_keys": (True, 1, None, False),
+    "open_app": (True, 1, None, False),
     "scroll": (True, 1, [11.0, 12.0], False),
     "hover": (False, 1, [11.0, 12.0], False),
     "drag": (True, 1, [21.0, 22.0], False),

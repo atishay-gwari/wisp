@@ -14,6 +14,7 @@ except ImportError:      # pywin32/pywinauto absent (non-Windows)
     t_uia = types.SimpleNamespace(find_element=_no_uia, get_ui_controls=_no_uia)
 import tools.actions     as t_actions
 from ai import tools as registry
+from wisp_platform import plat
 
 
 def dispatch(name: str, args: dict, observer: Optional[Observer], last_screenshot_b64: str) -> dict:
@@ -42,6 +43,11 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
         return t_actions.type_text(args.get("text", ""))
     if name == "press_keys":
         return t_actions.press_keys(args.get("keys", ""))
+    if name == "open_app":
+        app = str(args.get("name", "")).strip()
+        if not app:
+            return {"ok": False, "error": "open_app needs a name"}
+        return plat.open_app(app)
     if name == "scroll":
         return t_actions.scroll(
             args["x"], args["y"],

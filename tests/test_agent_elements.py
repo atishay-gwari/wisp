@@ -14,10 +14,12 @@ class FakeObserver:
         self.images = list(images or [])
         self.calls = []
         self.settles = []
+        self.kwargs = []
 
-    def observe(self, app_hint=None, image_b64=None, settle=False, is_cancelled=None):
+    def observe(self, app_hint=None, image_b64=None, settle=False, is_cancelled=None, **kw):
         self.calls.append((app_hint, image_b64))
         self.settles.append(settle)
+        self.kwargs.append(kw)
         i = len(self.calls) - 1
         text = self.texts[min(i, len(self.texts) - 1)]
         img = self.images[i] if i < len(self.images) else None
@@ -212,3 +214,42 @@ def test_settle_only_after_ui_changing_turn(setup, ctx):
     obs = FakeObserver(['e1 button "OK"'])
     Rec().run(ctx, observer=obs)
     assert obs.settles == [False, True, False]
+
+
+# ---- open_app: observe the new app, no settle polling; keyboard-only flag ----
+
+def test_open_app_observes_new_app_without_settle(setup, ctx):
+    setup([
+        reply([tc("open_app", {"name": "Notepad"})]),
+        reply([tc("press_keys", {"keys": "ctrl+a"}, id="a"),
+               tc("type_text", {"text": "hi"}, id="b")]),
+        reply([tc("click", {"x": 10, "y": 10, "reason": "r"})]),
+        reply([tc("done", {"summary": "s"})]),
+    ])
+    obs = FakeObserver()
+    rec = Rec(lambda n, a: {"ok": True, "app": "notepad.exe", "title": "Untitled"}
+              if n == "open_app" else {"ok": True})
+    rec.run(ctx, observer=obs)
+    assert [c[0] for c in obs.calls] == [ctx.process_name, "notepad.exe", "notepad.exe", "notepad.exe"]
+    assert obs.settles[1] is False and obs.kwargs[1]["opened_app"] is True
+    assert obs.kwargs[2] == {"keyboard_only": True, "opened_app": False, "force": False}
+    assert obs.settles[2] is True
+    assert obs.kwargs[3]["keyboard_only"] is False and obs.settles[3] is True
+
+
+def test_failed_open_app_keeps_old_hint_and_settles(setup, ctx):
+    setup([
+        reply([tc("open_app", {"name": "Nope"})]),
+        reply([tc("done", {"summary": "s"})]),
+    ])
+    obs = FakeObserver()
+    Rec(lambda n, a: {"ok": False, "error": "did not open"}).run(ctx, observer=obs)
+    assert obs.calls[1][0] == ctx.process_name
+    assert obs.settles[1] is True and obs.kwargs[1]["opened_app"] is False
+
+
+def test_refresh_elements_forces_fresh_snapshot(setup, ctx):
+    setup([reply([tc("refresh_elements", {})]), reply([tc("done", {"summary": "s"})])])
+    obs = FakeObserver()
+    Rec().run(ctx, observer=obs)
+    assert obs.kwargs[1]["force"] is True and obs.kwargs[1]["keyboard_only"] is False

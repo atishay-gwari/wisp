@@ -146,6 +146,21 @@
     ""
    ]
   },
+  "open_app": {
+   "label": "🚀  Opening app…",
+   "voice": [
+    "Opening ",
+    "Opening ",
+    "Opening ",
+    "Opening "
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
   "scroll": {
    "label": "↕  Scrolling…",
    "voice": [

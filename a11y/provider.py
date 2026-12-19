@@ -100,16 +100,29 @@ class AgentDesktopProvider:
             raise box["err"]
         return box["data"]
 
+    @staticmethod
+    def _snap_kwargs() -> dict:
+        """Only non-default snapshot options are passed, so default behaviour is unchanged."""
+        kw: dict = {}
+        if getattr(config, "A11Y_MAX_DEPTH", None) is not None:
+            kw["max_depth"] = int(config.A11Y_MAX_DEPTH)
+        if not getattr(config, "A11Y_INTERACTIVE_ONLY", True):
+            kw["interactive_only"] = False
+        if not getattr(config, "A11Y_COMPACT", True):
+            kw["compact"] = False
+        return kw
+
     def _snap(self, app: Optional[str]) -> dict:
+        kw = self._snap_kwargs()
         try:
             client = self._get_client()
-            return self._timed(lambda: client.snapshot(app=app, include_bounds=True))
+            return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw))
         except A11yError as e:
             if e.code != "TRANSPORT_CLOSED":
                 raise
         log.warning("agent-desktop transport closed; restarting once")
         client = self._restart_client()
-        return self._timed(lambda: client.snapshot(app=app, include_bounds=True))
+        return self._timed(lambda: client.snapshot(app=app, include_bounds=True, **kw))
 
     def snapshot(self, app_hint: Optional[str] = None) -> Snapshot:
         try:

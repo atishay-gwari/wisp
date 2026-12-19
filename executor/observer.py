@@ -8,6 +8,7 @@ from typing import Callable, Optional
 import config
 from ai import tools as registry
 import core.capture as _capture
+from wisp_platform import plat
 
 log = logging.getLogger("assistant-cursor")
 
@@ -21,6 +22,7 @@ _FIND_LIMIT = 10
 
 
 _SIGNATURE_ROWS = 30
+_REUSED_NOTE = "(unchanged window — list from previous step)"
 
 
 def snapshot_signature(snap):
@@ -37,25 +39,72 @@ class Observer:
     def __init__(self, provider):
         self._provider = provider
         self._snapshot = None
+        self._last_fg = None            # (handle, process, title) at the last real snapshot
+        self._last_take_sec = 0.0       # duration of the last real snapshot call
 
     @property
     def snapshot(self):
         return self._snapshot
 
     def _take(self, app_hint):
+        t = time.monotonic()
         try:
             return self._provider.snapshot(app_hint)
         except Exception as e:      # noqa: BLE001 - any reader failure -> screenshot fallback
             log.warning("element snapshot failed: %s", e)
             return None
+        finally:
+            self._last_take_sec = time.monotonic() - t
+
+    @staticmethod
+    def _foreground():
+        """(handle, process, title) of the foreground window, or None if unknown / Wisp itself."""
+        try:
+            app = plat.foreground_app()
+            if app is None:
+                return None
+            from context.detector import is_own_window
+            from a11y.provider import is_own_app
+            if is_own_window(app) or is_own_app(app.process_name):
+                return None
+            return (app.handle, (app.process_name or "").lower(), app.title or "")
+        except Exception:      # noqa: BLE001
+            return None
+
+    def _can_reuse(self, fg, keyboard_only: bool, force: bool) -> bool:
+        """Conservative: reuse the last list only after a keyboard-only turn, when the last
+        snapshot was slow and the foreground window (handle, process, title) is unchanged."""
+        last = self._last_fg
+        return (not force and keyboard_only and self._snapshot is not None
+                and getattr(self._snapshot, "complete", True) is not False
+                and self._last_take_sec > config.A11Y_SLOW_SNAPSHOT_SEC
+                and fg is not None and last is not None
+                and fg[0] is not None and fg == last)
 
     def observe(self, app_hint: Optional[str] = None, image_b64: Optional[str] = None,
-                settle: bool = False, is_cancelled: Optional[Callable[[], bool]] = None) -> dict:
+                settle: bool = False, is_cancelled: Optional[Callable[[], bool]] = None,
+                keyboard_only: bool = False, opened_app: bool = False,
+                force: bool = False) -> dict:
         """Snapshot the UI. With settle=True (after a UI-changing turn) keep re-snapshotting
-        until the signature differs from the previous snapshot's, or the settle cap passes."""
+        until the signature differs from the previous snapshot's, or the settle cap passes.
+        Settling is skipped when the foreground window (handle or process) changed, and after
+        open_app (opened_app=True): the change is already proven. keyboard_only=True lets a slow
+        snapshot of an unchanged window be reused; force=True (refresh_elements) never reuses."""
         from a11y.tree import Snapshot, to_rows
 
         t0 = time.monotonic()
+        fg = self._foreground()
+        last = self._last_fg
+        fg_changed = fg is not None and last is not None and (fg[0] != last[0] or fg[1] != last[1])
+        if opened_app or fg_changed:
+            settle = False
+        reused = (not opened_app and not fg_changed
+                  and self._can_reuse(fg, keyboard_only, force))
+        if reused:
+            snap = self._snapshot
+            log.info("elements: reused previous list (unchanged window, last snapshot %d ms)",
+                     int(self._last_take_sec * 1000))
+            return self._result(snap, image_b64, to_rows(snap), reused=True)
         prev_sig = snapshot_signature(self._snapshot) if settle else None
         snap = self._take(app_hint)
         polls = 0
@@ -68,17 +117,22 @@ class Observer:
                 snap = self._take(app_hint)
                 polls += 1
         self._snapshot = snap if snap is not None else Snapshot(complete=False)
+        self._last_fg = self._foreground() or fg
         log.info("elements: %s — %s (%d) after %d ms, %d polls",
                  snap.app if snap else "?", snap.title if snap else "?",
                  len(snap.elements) if snap else 0,
                  int((time.monotonic() - t0) * 1000), polls)
 
+        text = to_rows(snap) if snap is not None else _UNAVAILABLE
+        return self._result(snap, image_b64, text)
+
+    def _result(self, snap, image_b64, text, reused: bool = False) -> dict:
         n = len(snap.elements) if snap is not None else 0
         need_image = (snap is None
                       or n < config.A11Y_THIN_TREE
                       or (snap.complete is False and n < _PARTIAL_MIN))
-        text = to_rows(snap) if snap is not None else _UNAVAILABLE
-
+        if reused:
+            text = _REUSED_NOTE + "\n" + text
         image, size = None, None
         if need_image:
             image, size = self._image(image_b64)
@@ -87,7 +141,7 @@ class Observer:
     @staticmethod
     def _image(image_b64: Optional[str]):
         try:
-            if image_b64:
+            if image_b64 and not _capture.needs_recapture():
                 cs = _capture.coord_space
                 return image_b64, (cs.img_w, cs.img_h)
             _, b64, size = _capture.capture_screen()

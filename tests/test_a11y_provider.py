@@ -275,3 +275,14 @@ def test_get_provider_singleton_and_backend(monkeypatch):
     with pytest.raises(ValueError):
         P.get_provider()
     P.reset_provider()
+
+
+def test_snapshot_options_only_passed_when_non_default(monkeypatch):
+    import config
+    from a11y.provider import AgentDesktopProvider
+    assert AgentDesktopProvider._snap_kwargs() == {}
+    monkeypatch.setattr(config, "A11Y_MAX_DEPTH", 6)
+    monkeypatch.setattr(config, "A11Y_INTERACTIVE_ONLY", False)
+    monkeypatch.setattr(config, "A11Y_COMPACT", False)
+    assert AgentDesktopProvider._snap_kwargs() == {"max_depth": 6, "interactive_only": False,
+                                                   "compact": False}

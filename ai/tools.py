@@ -116,6 +116,12 @@ _TOOLS = [
          {"keys": {"type": "string"}}, ("keys",), label="⌨  Pressing keys…",
          voice=lambda a: f"Pressing {a.get('keys','')}", detail=lambda a: a.get("keys", ""),
          destructive=True, keyboard=True),
+    Tool("open_app",
+         "Open an app (or switch to it) by name, e.g. 'Notepad'. One step: it replaces pressing "
+         "the Windows key, typing the name and Enter. The next element list is the new app.",
+         {"name": {"type": "string", "description": "App name as shown in the Start menu, e.g. Notepad"}},
+         ("name",), label="🚀  Opening app…", voice=lambda a: f"Opening {a.get('name','')}",
+         detail=lambda a: a.get("name", ""), destructive=True, keyboard=True),
     Tool("scroll", "Scroll at PIXEL coordinates.",
          {"x": {"type": "number"}, "y": {"type": "number"},
           "direction": {"type": "string", "enum": ["up", "down"]},

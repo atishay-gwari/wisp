@@ -31,6 +31,5 @@ def closing_refusal(keys: str, task: str, platform: str = sys.platform):
     combo = normalize_combo(keys, platform)
     if combo not in _CLOSERS or task_allows_closing(task):
         return None
-    opener = "cmd+space" if platform == "darwin" else "win"
     return (f"refused: {combo} would close a window the user didn't ask to close. "
-            f"To open an app, press_keys('{opener}'), type_text('<app name>'), press_keys('enter').")
+            "To open an app, call open_app('<app name>').")
