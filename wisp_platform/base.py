@@ -34,7 +34,11 @@ class PlatformAPI(Protocol):
     def window_info(self, handle: Any) -> AppInfo: ...
     def list_windows(self) -> list: ...
     def window_rect(self, handle: Any) -> Optional[tuple]: ...    # (left, top, right, bottom) screen px
-    def open_app(self, name: str, timeout: float = 8.0) -> dict: ...   # {"ok", "app", "title", "seconds"} | {"ok": False, "error"}
+    def open_app(self, name: str, timeout: float = 8.0) -> dict: ...   # {"ok", "app", "title", "how": "switched"|"launched", "seconds"} | {"ok": False, "error"}
+    def open_url(self, url: str, timeout: float = 6.0) -> dict: ...   # default browser; {"ok", "app", "title", "url", "how", "seconds"}
+    def is_elevated(self, handle: Any) -> bool: ...    # window's process runs as administrator (always False on macOS)
+    def self_elevated(self) -> bool: ...               # Wisp itself runs as administrator
+    def pid_alive(self, pid: int) -> bool: ...
     def browser_url(self, handle: Any) -> str: ...
     def bring_to_front(self, widget: Any) -> None: ...
     def start_hotkey(self, hotkey: str, callback: Callable[[], None]) -> None: ...   # pynput-style string; daemon thread, returns at once
@@ -45,5 +49,5 @@ class PlatformAPI(Protocol):
 
 
 API_NAMES = ("virtual_screen", "primary_size", "cursor_pos", "foreground_app",
-             "window_info", "list_windows", "window_rect", "open_app", "browser_url", "bring_to_front", "start_hotkey",
+             "window_info", "list_windows", "window_rect", "open_app", "open_url", "is_elevated", "self_elevated", "pid_alive", "browser_url", "bring_to_front", "start_hotkey",
              "enable_blur", "KeyWatcher")

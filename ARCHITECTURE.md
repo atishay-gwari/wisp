@@ -58,6 +58,24 @@ import `ui/`, `executor/`, `ai.loop` or `main`; `ui/` imports no `executor/`, `a
 15. **Repeat** from step 6 until the model calls `done`, the user cancels, the model stalls (3 text-only replies), or 25 steps pass. `done` shows its summary in a tooltip.
 16. **Follow-up.** `main.py` shows "Anything else?"; a new goal re-runs from step 2's capture. When finished the FSM returns to IDLE and `core/session_logger.py` records the session.
 
+## Robustness
+
+Wisp is built to survive classes of failure, not single cases. Each layer is cheap and pure where possible:
+
+| Layer | Where | What it stops |
+|---|---|---|
+| Off-image coordinates | `ai/coords.py` `out_of_image_refusal`, called in `ai/loop.py` before the image→screen conversion | A pixel click outside the image the model sees (e.g. a 0-1000 grid) is refused with the image size; nothing is clicked |
+| Editable-role guard | `executor/guards.py` `editable_refusal`, in `AgentRunner._run_tool` | `type_into` / `set_value` on a label, button, group… (no pointer fallback); the hint points to `type_text` |
+| Target / overwrite / sensitive-file guards | `executor/guards.py` | Wrong element picked, silent overwrite, acting inside a secrets file |
+| Repeated failure | `executor/progress.py`, wrapped around `_handle_tool` | The same tool+args failing `REPEAT_FAIL_LIMIT` times: the next identical call is refused with "try a different approach" |
+| No progress | `executor/observer.py` `_track_progress` | `NO_PROGRESS_STREAK` acting turns in a row with an unchanged element list add a nudge to the next observation |
+| Smart open / URLs | `open_app` switches to an existing window before launching (restore, then SetForegroundWindow, AttachThreadInput, Alt tap; verified); `open_url` hands http(s) to the default browser, so no second browser process or profile picker | Duplicate launches, profile pickers, address-bar clicking |
+| `ask_user` | `AgentRunner._ask_user` (existing `InputDialog`) | Sign-in, CAPTCHA, which profile/account, ambiguous choices: the model asks instead of guessing. Headless (bench): `{"answer": null}` |
+| Elevated windows | `executor/dispatch.py` `_elevation_error` + `plat.is_elevated` | Windows (UIPI) silently drops input to administrator windows: input tools return a clear error and the model reports it via `done` |
+| Operator control | `core/control.py`, `main.py` | `python main.py --status` shows the FSM state; `--stop` asks the running Wisp to exit through its normal cleanup (a11y state wipe), refusing while busy unless `--force`. Never kill a busy Wisp blindly |
+
+Order for one call: loop (coordinates) → runner (repeat check → guards → Safe Mode → animation) → dispatch (elevation check → tool) → progress record. Guards return `{"ok": False, "error": "refused: …"}` so the model can adapt; refusals are not steps.
+
 ## Threads
 
 | Thread | Runs | Rule |

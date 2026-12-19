@@ -182,6 +182,9 @@ def install_dry_run(wisp, patcher: Patcher) -> None:
     from executor import dispatch as _dispatch      # open_app goes through the platform layer
     patcher.set(_dispatch.plat, "open_app", lambda n, timeout=8.0: (
         actions_log.append(("open_app", (n,), {})) or {"ok": True, "app": "dryrun.exe", "title": n}))
+    patcher.set(_dispatch.plat, "open_url", lambda u, timeout=6.0: (
+        actions_log.append(("open_url", (u,), {})) or {"ok": True, "app": "dryrun.exe", "title": u}))
+    patcher.set(_dispatch, "_elevation_error", lambda: None)      # never probe the real foreground window
 
     buf = io.BytesIO()
     Image.new("RGB", (64, 36), (40, 90, 160)).save(buf, format="JPEG")

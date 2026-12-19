@@ -29,6 +29,29 @@ def _normalize_coords(args: dict, iw: int, ih: int) -> dict:
     return out
 
 
+def out_of_image_refusal(name: str, args: dict, iw: int, ih: int):
+    """Error text if a pixel tool's x/y fall outside the iw x ih image the model sees, else None.
+    Runs on image-space args (before _args_to_screen) so an off-screen click is never sent. This
+    catches models that answer on a 0-1000 normalized grid instead of image pixels."""
+    tool = registry.get(name)
+    if tool is None or not tool.coords or not iw or not ih:
+        return None
+    bad = []
+    for key in tool.coords:
+        v = args.get(key)
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        limit = iw if key.startswith("x") else ih
+        if not 0 <= v <= limit - 1:
+            bad.append(f"{key}={v:g}")
+    if not bad:
+        return None
+    return (f"refused: {', '.join(bad)} is outside the {iw}x{ih} image — nothing was clicked. "
+            f"x and y are image PIXELS (x 0..{iw - 1}, y 0..{ih - 1}), not a 0-1000 grid. "
+            "Prefer the element tools (click_element with an id from the list, find_elements), "
+            "or call screenshot() and read the position again.")
+
+
 def _args_to_screen(args: dict) -> dict:
     """Convert image-space coords from the model to absolute screen pixels."""
     if not any(k in args for k in _COORD_KEYS):

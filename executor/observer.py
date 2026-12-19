@@ -23,6 +23,8 @@ _FIND_LIMIT = 10
 
 _SIGNATURE_ROWS = 30
 _REUSED_NOTE = "(unchanged window — list from previous step)"
+_NO_PROGRESS_NUDGE = ("note: your last {n} actions did not change the screen. Stop repeating them — "
+                      "try a different element, open_url, screenshot(), or ask_user.")
 
 
 def snapshot_signature(snap):
@@ -59,6 +61,8 @@ class Observer:
         self._snapshot = None
         self._last_fg = None            # (handle, process, title) at the last real snapshot
         self._last_take_sec = 0.0       # duration of the last real snapshot call
+        self._seen_sig = None           # signature of the list the model saw last
+        self._still_streak = 0          # consecutive acting turns that left that signature unchanged
 
     @property
     def snapshot(self):
@@ -102,12 +106,14 @@ class Observer:
     def observe(self, app_hint: Optional[str] = None, image_b64: Optional[str] = None,
                 settle: bool = False, is_cancelled: Optional[Callable[[], bool]] = None,
                 keyboard_only: bool = False, opened_app: bool = False,
-                force: bool = False) -> dict:
+                force: bool = False, acted: bool = False) -> dict:
         """Snapshot the UI. With settle=True (after a UI-changing turn) keep re-snapshotting
         until the signature differs from the previous snapshot's, or the settle cap passes.
         Settling is skipped when the foreground window (handle or process) changed, and after
         open_app (opened_app=True): the change is already proven. keyboard_only=True lets a slow
-        snapshot of an unchanged window be reused; force=True (refresh_elements) never reuses."""
+        snapshot of an unchanged window be reused; force=True (refresh_elements) never reuses.
+        acted=True marks a turn with state-changing tools; NO_PROGRESS_STREAK of them in a row that
+        leave the list unchanged put a "nudge" string in the result."""
         from a11y.tree import Snapshot, to_rows
 
         t0 = time.monotonic()
@@ -144,7 +150,23 @@ class Observer:
                  int((time.monotonic() - t0) * 1000), polls)
 
         text = to_rows(snap) if snap is not None else _UNAVAILABLE
-        return self._result(snap, image_b64, text)
+        out = self._result(snap, image_b64, text)
+        nudge = self._track_progress(snap, acted)
+        if nudge:
+            out["nudge"] = nudge
+        return out
+
+    def _track_progress(self, snap, acted: bool) -> Optional[str]:
+        """Count acting turns whose element list is identical to the one before; nudge at the limit."""
+        sig = snapshot_signature(snap)
+        if acted and sig is not None and sig == self._seen_sig:
+            self._still_streak += 1
+        elif acted or sig is None:
+            self._still_streak = 0
+        self._seen_sig = sig
+        if self._still_streak >= config.NO_PROGRESS_STREAK:
+            return _NO_PROGRESS_NUDGE.format(n=self._still_streak)
+        return None
 
     def _retry_thin(self, snap, t0, is_cancelled):
         """After open_app the hinted snapshot may be only a frame host. Re-read the foreground

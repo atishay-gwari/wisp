@@ -149,6 +149,7 @@ def open_app(name: str, timeout: float = 8.0) -> dict:
         return {"ok": False, "error": "open_app needs an app name"}
     t0 = time.monotonic()
     before = foreground_app()
+    running = _same_app(before, name)      # already frontmost -> `open -a` just switches/keeps
     try:
         subprocess.run(["open", "-a", name], timeout=5, check=True, capture_output=True)
     except Exception:
@@ -164,11 +165,69 @@ def open_app(name: str, timeout: float = 8.0) -> dict:
                 _same_app(app, name) or before is None
                 or (app.process_name, app.handle) != (before.process_name, before.handle)):
             return {"ok": True, "app": app.process_name, "title": app.title,
+                    "how": "switched" if running else "launched",
                     "seconds": round(time.monotonic() - t0, 2)}
         if time.monotonic() >= deadline:
             break
         time.sleep(0.1)
-    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s"}
+    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s — it may not be "
+            "installed. Check the name; for web tasks use open_url, or ask_user."}
+
+
+_BROWSER_NAMES = ("safari", "chrome", "firefox", "brave", "edge", "opera", "vivaldi", "arc")
+
+
+def _is_browser(app: Optional[AppInfo]) -> bool:
+    name = ((app.process_name if app else "") or "").lower()
+    return any(b in name for b in _BROWSER_NAMES)
+
+
+def open_url(url: str, timeout: float = 6.0) -> dict:
+    """Open `url` in the default browser (`open <url>`: a tab in the existing profile); wait for it."""
+    url = (url or "").strip()
+    if not url:
+        return {"ok": False, "error": "open_url needs a url"}
+    t0 = time.monotonic()
+    before = foreground_app()
+    try:
+        subprocess.run(["open", url], timeout=5, check=True, capture_output=True)
+    except Exception as e:
+        return {"ok": False, "error": f"could not open {url!r}: {e}"}
+    deadline = time.monotonic() + timeout
+    while True:
+        app = foreground_app()
+        if _is_browser(app) and (before is None or (app.process_name, app.title)
+                                 != (before.process_name, before.title)):
+            return {"ok": True, "app": app.process_name, "title": app.title, "url": url,
+                    "how": "opened_url", "seconds": round(time.monotonic() - t0, 2)}
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    app = foreground_app()
+    if _is_browser(app):
+        return {"ok": True, "app": app.process_name, "title": app.title, "url": url,
+                "how": "opened_url", "seconds": round(time.monotonic() - t0, 2)}
+    return {"ok": False, "error": "no browser window came to the foreground after open_url — "
+            "take a screenshot to see what happened, or ask_user."}
+
+
+def is_elevated(handle: Any) -> bool:
+    return False        # no UIPI on macOS
+
+
+def self_elevated() -> bool:
+    return False
+
+
+def pid_alive(pid: int) -> bool:
+    import os
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def browser_url(handle: Any) -> Optional[str]:

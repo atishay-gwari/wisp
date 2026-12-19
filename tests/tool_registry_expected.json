@@ -161,6 +161,36 @@
     ""
    ]
   },
+  "open_url": {
+   "label": "🌐  Opening link…",
+   "voice": [
+    "Opening a page",
+    "Opening a page",
+    "Opening a page",
+    "Opening a page"
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "ask_user": {
+   "label": "💬  Asking you…",
+   "voice": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
   "scroll": {
    "label": "↕  Scrolling…",
    "voice": [

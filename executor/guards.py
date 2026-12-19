@@ -1,5 +1,5 @@
 # executor/guards.py — pure safety checks run before a tool executes (refuse window-closing shortcuts).
-# Used by: executor/runner.py (closing_refusal, target_mismatch).
+# Used by: executor/runner.py (closing_refusal, target_mismatch, editable_refusal), executor/dispatch.py (build_url).
 # Rule: no side effects here; keep it unit-testable.
 
 import difflib
@@ -100,3 +100,49 @@ def sensitive_refusal(snapshot, task: str):
     return (f"refused: the focused window is a sensitive file ({name or 'secrets file'}); "
             "I won't read or change it. open_app a new document (or press_keys('ctrl+n') for "
             "a new tab), or ask the user.")
+
+
+# ---- type_into / set_value only make sense on editable roles ----
+
+# Roles agent-desktop (and our UIA fallback, a11y/tree.py _UIA_ROLE) report for text entry, plus
+# value-bearing controls that accept typed input.
+EDITABLE_ROLES = frozenset({"textfield", "textarea", "textbox", "searchfield", "combobox", "document",
+                            "edit", "richedit", "spinner", "slider"})
+_TYPING_ACTIONS = ("type", "set_value")
+
+
+def editable_refusal(element, action: str):
+    """Refuse typing into a label/button/group etc. The pointer fallback would click it and type
+    into whatever has focus, which is how text ends up in the wrong place."""
+    if action not in _TYPING_ACTIONS or element is None:
+        return None
+    role = str(getattr(element, "role", "") or "").lower()
+    if role in EDITABLE_ROLES:
+        return None
+    return (f"refused: {element.id} is {role or 'an element'}, not editable. To type into the app, "
+            "use type_text (keys go to the focused window), or pick a textfield.")
+
+
+# ---- open_url arguments: a URL or a search query, http(s) only ----
+
+_SEARCH = "https://www.google.com/search?q="
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.\-]*:", re.I)
+
+
+def build_url(args: dict):
+    """(url, None) from open_url args, or (None, error). Only http/https are opened, so the model
+    cannot launch files or other protocol handlers through this tool."""
+    from urllib.parse import quote_plus
+    url, query = str(args.get("url") or "").strip(), str(args.get("query") or "").strip()
+    if url:
+        if not _SCHEME.match(url):
+            url = "https://" + url if "." in url and " " not in url else ""
+            if not url:
+                query = query or str(args.get("url")).strip()      # "transformers explained" -> search
+        elif not url.lower().startswith(("http://", "https://")):
+            return None, "open_url only opens http(s) links"
+    if url:
+        return url, None
+    if query:
+        return _SEARCH + quote_plus(query), None
+    return None, "open_url needs url or query"

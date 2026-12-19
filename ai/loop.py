@@ -13,10 +13,11 @@ from ai import llm
 from ai.prompts import SYSTEM_PROMPT, SYSTEM_PROMPT_ELEMENTS
 from ai.history import (_LIST_MARK, _COMPRESS_AFTER, _image_parts, _expire_element_lists,
                         _compress_history, _prune_old_screenshots)
-from ai.coords import _normalize_coords, _args_to_screen, _result_to_image
+from ai.coords import _normalize_coords, _args_to_screen, _result_to_image, out_of_image_refusal
 
 
 _KEYBOARD_ONLY = frozenset({"press_keys", "type_text"})   # may reuse a slow, unchanged list
+_OPENS_APP = frozenset({"open_app", "open_url"})          # result["app"] becomes the snapshot hint
 
 
 def run_agent(
@@ -158,10 +159,14 @@ def run_agent(
                 args = {}
 
             args = _normalize_coords(args, img_w, img_h)
+            refusal = out_of_image_refusal(name, args, img_w, img_h)
             args = _args_to_screen(args)
 
             on_status(f"{name}({_args_summary(args)})")
-            result = on_tool_call(name, args)
+            if refusal:
+                result = {"ok": False, "error": refusal}
+            else:
+                result = on_tool_call(name, args)
             result = _result_to_image(name, result)
 
             if name == "screenshot" and result.get("ok") and result.get("b64"):
@@ -173,7 +178,7 @@ def run_agent(
                 "content": json.dumps(result),
             })
 
-            if name == "open_app" and result.get("ok") and result.get("app"):
+            if name in _OPENS_APP and result.get("ok") and result.get("app"):
                 opened_app = True
                 app_hint = result["app"]
 
@@ -194,9 +199,12 @@ def run_agent(
                 keyboard_only = bool(changing) and all(n in _KEYBOARD_ONLY for n in changing)
                 obs = observer.observe(app_hint, settle=settle, is_cancelled=is_cancelled,
                                        keyboard_only=keyboard_only, opened_app=opened_app,
-                                       force="refresh_elements" in names)
+                                       force="refresh_elements" in names,
+                                       acted=bool(changing))
                 _expire_element_lists(messages)
                 body = "Elements now:\n" + obs["text"]
+                if obs.get("nudge"):
+                    body += "\n\n" + obs["nudge"]
                 parts = _image_parts(obs)
                 messages.append({
                     "role": "user",

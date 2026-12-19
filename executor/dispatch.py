@@ -14,10 +14,37 @@ except ImportError:      # pywin32/pywinauto absent (non-Windows)
     t_uia = types.SimpleNamespace(find_element=_no_uia, get_ui_controls=_no_uia)
 import tools.actions     as t_actions
 from ai import tools as registry
+from executor import guards
 from wisp_platform import plat
 
 
+# Tools that send input to the foreground window (Windows blocks that for administrator windows).
+_SENDS_INPUT = frozenset(set(ELEMENT_ACTIONS) | {"click", "double_click", "right_click", "type_text",
+                                                 "press_keys", "scroll", "hover", "drag"})
+
+
+def _elevation_error() -> Optional[dict]:
+    """An error result when the foreground app runs as administrator and Wisp does not: Windows
+    (UIPI) then silently drops our clicks and keys, so say so instead of letting the model retry."""
+    try:
+        fg = plat.foreground_app()
+        if fg is None or not plat.is_elevated(fg.handle) or plat.self_elevated():
+            return None
+        app = fg.process_name or "this app"
+    except Exception:      # noqa: BLE001 - a failed probe must never block an action
+        return None
+    return {"ok": False, "elevated": True,
+            "error": f"{app} runs as administrator; Wisp can't control it unless started as admin. "
+                     "Tell the user via done() and stop."}
+
+
 def dispatch(name: str, args: dict, observer: Optional[Observer], last_screenshot_b64: str) -> dict:
+    if name in _SENDS_INPUT:
+        blocked = _elevation_error()
+        if blocked:
+            return blocked
+    if name == "ask_user":      # AgentRunner shows the real dialog; with no UI there is nobody to ask
+        return {"answer": None, "note": "no user available"}
     if name == "screenshot":
         return t_screen.screenshot()
     if name == "find_element":
@@ -47,7 +74,12 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
         app = str(args.get("name", "")).strip()
         if not app:
             return {"ok": False, "error": "open_app needs a name"}
-        return plat.open_app(app)
+        return _opened(plat.open_app(app))
+    if name == "open_url":
+        url, err = guards.build_url(args)
+        if err:
+            return {"ok": False, "error": err}
+        return _opened(plat.open_url(url, timeout=config.OPEN_URL_WAIT_SEC))
     if name == "scroll":
         return t_actions.scroll(
             args["x"], args["y"],
@@ -63,6 +95,11 @@ def dispatch(name: str, args: dict, observer: Optional[Observer], last_screensho
     if name in ELEMENT_ACTIONS or name in ("find_elements", "refresh_elements"):
         return dispatch_element(name, args, observer)
     return {"ok": False, "error": f"Unknown tool: {name}"}
+
+
+def _opened(result: dict) -> dict:
+    """After open_app/open_url: an app we cannot control (administrator) is an error, not a success."""
+    return (_elevation_error() or result) if isinstance(result, dict) and result.get("ok") else result
 
 
 def dispatch_element(name: str, args: dict, observer: Optional[Observer]) -> dict:

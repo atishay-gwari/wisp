@@ -10,6 +10,7 @@ import pytest
 
 from executor import guards
 from executor.runner import AgentRunner
+from executor.progress import ProgressTracker
 
 OPEN = "Open Notepad and type hi"
 
@@ -46,6 +47,7 @@ def test_runner_refuses_without_dispatch(monkeypatch):
     r = AgentRunner.__new__(AgentRunner)
     r._task = OPEN
     r._steps = 0
+    r._progress = ProgressTracker()
     called = []
     monkeypatch.setattr(r, "_dispatch", lambda *a: called.append(a) or {"ok": True})
     logs = []

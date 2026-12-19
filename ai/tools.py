@@ -48,6 +48,10 @@ def _id_and_text(a):
     return f'{a.get("id", "")}: "{t[:40]}{"…" if len(t)>40 else ""}"'
 
 
+def _url_or_query(a):
+    return str(a.get("url") or a.get("query") or "")
+
+
 def _typed(a):
     t = a.get("text", "")
     return f'"{t[:40]}{"…" if len(t)>40 else ""}"'
@@ -121,11 +125,24 @@ _TOOLS = [
          voice=lambda a: f"Pressing {a.get('keys','')}", detail=lambda a: a.get("keys", ""),
          destructive=True, keyboard=True),
     Tool("open_app",
-         "Open an app (or switch to it) by name, e.g. 'Notepad'. One step: it replaces pressing "
-         "the Windows key, typing the name and Enter. The next element list is the new app.",
+         "Open an app by name, e.g. 'Notepad', or switch to its window if already open "
+         "(result 'how': switched|launched). One step; the next element list is that app.",
          {"name": {"type": "string", "description": "App name as shown in the Start menu, e.g. Notepad"}},
          ("name",), label="🚀  Opening app…", voice=lambda a: f"Opening {a.get('name','')}",
          detail=lambda a: a.get("name", ""), destructive=True, keyboard=True),
+    Tool("open_url",
+         "Open a web page or a web search in the user's default browser (a new tab in their "
+         "existing profile). Give url OR query. Prefer this to clicking an address bar.",
+         {"url": {"type": "string", "description": "Full address, e.g. https://example.com"},
+          "query": {"type": "string", "description": "Web search terms (opens a search page)"}},
+         label="🌐  Opening link…", voice=lambda a: f"Opening {a.get('url') or a.get('query') or 'a page'}",
+         detail=_url_or_query, destructive=True, keyboard=True),
+    Tool("ask_user",
+         "Ask the user a question when only they can decide or do something (sign in, CAPTCHA, which "
+         "profile or account, an ambiguous choice, a permission prompt). Returns their typed answer.",
+         {"question": {"type": "string"}}, ("question",), label="💬  Asking you…",
+         voice=lambda a: a.get("question", "")[:120], detail=lambda a: a.get("question", ""),
+         changes_screen=False, counts_as_step=False),
     Tool("scroll", "Scroll at PIXEL coordinates.",
          {"x": {"type": "number"}, "y": {"type": "number"},
           "direction": {"type": "string", "enum": ["up", "down"]},

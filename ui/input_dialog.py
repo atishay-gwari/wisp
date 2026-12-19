@@ -6,44 +6,79 @@ import threading
 from typing import Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QLineEdit, QLabel, QHBoxLayout
+from PySide6.QtGui import QPainter, QColor
+from PySide6.QtWidgets import QLineEdit, QHBoxLayout, QWidget
 
 import config
-from ui.panel import AcrylicPanel
+from ui.panel import (AcrylicPanel, ACCENT, R_LG, S3, S4, S5, font, sparkle_path,
+                      draw_hint_row, hint_row_width)
 from wisp_platform import plat
 from core.capture import monitor_rect
 
 
+class _Icon(QWidget):
+    """Drawn sparkle (no font glyph, so it never renders as a missing-glyph box)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(24, 24)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(Qt.NoPen)
+        p.setBrush(ACCENT)
+        p.drawPath(sparkle_path(11, 13, 9))
+        p.drawPath(sparkle_path(19, 5, 4))
+
+
+class _Hint(QWidget):
+    """Right-aligned "Enter run  Esc close" keycap hint."""
+    ITEMS = [("Enter", "run"), ("Esc", "close")]
+
+    def __init__(self):
+        super().__init__()
+        self._f = font(11)
+        self.setFixedSize(hint_row_width(self.ITEMS, self._f) + 2, 24)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        draw_hint_row(p, 0, self.height() / 2, self.ITEMS, self._f, gap=S3)
+
+
 class _InputPanel(AcrylicPanel):
     def __init__(self, placeholder: str, on_submit, on_cancel):
-        super().__init__(radius=16, activatable=True)
+        super().__init__(radius=R_LG, activatable=True)
         self._on_submit = on_submit
         self._on_cancel = on_cancel
-        self.resize(config.INPUT_WIDTH, 64)
+        self.border_color = QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 110)  # focus ring
+        self.set_card_size(config.INPUT_WIDTH, config.INPUT_HEIGHT)
 
+        m = self._m
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(20, 0, 18, 0)
-        lay.setSpacing(12)
+        lay.setContentsMargins(m + S5, m, m + S4, m)
+        lay.setSpacing(S3)
 
-        icon = QLabel("✦")
-        icon.setStyleSheet(f"color: {config.CURSOR_COLOR}; background: transparent;")
-        icon.setFont(QFont(config.UI_FONT, 14))
-        lay.addWidget(icon)
+        lay.addWidget(_Icon())
 
         self.edit = QLineEdit()
         self.edit.setPlaceholderText(placeholder)
-        self.edit.setFont(QFont(config.UI_FONT, 13))
+        self.edit.setFont(font(16))
+        self.edit.setTextMargins(4, 0, 0, 0)         # keep the caret off the placeholder start
         self.edit.setStyleSheet("""
             QLineEdit {
                 background: transparent;
                 border: none;
                 color: #FFFFFF;
                 selection-background-color: #0A84FF;
+                padding: 0px;
             }
         """)
         self.edit.returnPressed.connect(self._submit)
         lay.addWidget(self.edit, 1)
+        lay.addWidget(_Hint())
 
     def _submit(self):
         self._on_submit(self.edit.text().strip())
@@ -87,7 +122,7 @@ class InputDialog:
     def _show(self):
         self._panel = _InputPanel(self._placeholder, self._submit, self._cancel)
         ml, mt, mw, mh = monitor_rect()           # foreground window's monitor
-        self._panel.move(ml + mw // 2 - self._panel.width() // 2, mt + int(mh * 0.27))
+        self._panel.move(ml + mw // 2 - self._panel.width() // 2, mt + int(mh * 0.27) - self._panel._m)
         self._panel.show()
         self._panel.raise_()
         self._panel.activateWindow()

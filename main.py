@@ -23,6 +23,10 @@ for _stream in (sys.stdout, sys.stderr):      # arrows in logs must not crash a 
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
+if __name__ == "__main__" and any(a in sys.argv for a in ("--status", "--stop")):
+    from core import control as _control      # operator commands: no Qt, hotkey or overlay needed
+    sys.exit(_control.cli(sys.argv[1:]))
+
 # NOTE on DPI: PySide6/Qt6 makes the process per-monitor DPI aware
 # (PER_MONITOR_AWARE_V2) automatically when QApplication is constructed in
 # overlay.start(), which runs before any screen capture.  That keeps mss,
@@ -34,6 +38,7 @@ from pynput import keyboard as kb
 
 import config
 from core.app_state      import AppFSM, AppState
+from core import control
 from core.capture        import capture_screen, coord_space
 from ui.input_dialog   import InputDialog
 from ui.overlay        import Overlay
@@ -52,7 +57,13 @@ from executor.runner import AgentRunner
 overlay: Overlay         = Overlay()
 cursor:  AssistantCursor | None = None
 spinner: LoadingSpinner  | None = None
-fsm:     AppFSM          = AppFSM()
+
+
+def _on_fsm_change(old: AppState, new: AppState):
+    control.write_status(new.name)         # `main.py --status` / `--stop` read this
+
+
+fsm:     AppFSM          = AppFSM(on_change=_on_fsm_change)
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +248,7 @@ def _validate_config():
 # ---------------------------------------------------------------------------
 
 def main():
-    print("Assistant Cursor — Phase 2")
+    print("Assistant Cursor — Phase 2   (python main.py --status | --stop [--force])")
     print(f"Hotkey       : {config.HOTKEY}")
     print(f"Model        : {config.AI_MODEL}")
     print(f"Safe Mode    : {'ON' if config.SAFE_MODE else 'off'}")
@@ -255,6 +266,8 @@ def main():
     signal.signal(signal.SIGINT, _handle_sigint)
 
     start_hotkey_listener()
+    control.write_status(fsm.state.name)
+    control.start_stop_watcher(_on_stop_request)
     try:
         overlay.start()
     finally:
@@ -304,6 +317,18 @@ def _close_a11y():
 
 
 atexit.register(_close_a11y)      # every exit path, including Ctrl+C and errors
+atexit.register(control.clear_status)
+
+
+def _on_stop_request(req: dict):
+    """`main.py --stop`: quit the Qt loop so main() returns and the normal cleanup runs. A busy
+    Wisp is only stopped when --force was given (the CLI refuses first; this re-checks)."""
+    if fsm.is_busy() and not req.get("force"):
+        _logger.info("stop request ignored: Wisp is %s", fsm.state.name)
+        return
+    _logger.info("stop request received (force=%s, state=%s)", bool(req.get("force")), fsm.state.name)
+    AgentRunner._cancelled_flag.set()      # unwind any running task before the loop ends
+    overlay.stop()
 
 
 def _warm_a11y():

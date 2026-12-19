@@ -19,6 +19,7 @@ from executor import dispatch as dispatch_mod
 from ui import tooltip
 from ai import tools as registry
 from executor import guards
+from executor.progress import ProgressTracker
 
 _TOOL_LABELS = registry.labels()
 _TTS_TEMPLATES = registry.voice_templates()
@@ -55,6 +56,7 @@ class AgentRunner:
         self._last_screenshot_b64: str = ""   # for grounding verification
         self._observer: Optional[Observer] = None
         self._task: str = ""
+        self._progress = ProgressTracker()
 
     # ------------------------------------------------------------------
     # Public
@@ -69,6 +71,7 @@ class AgentRunner:
 
         self._steps = 0
         self._task = query
+        self._progress = ProgressTracker()
         self._last_screenshot_b64 = b64_img
         self._observer = self._make_observer()
 
@@ -116,6 +119,37 @@ class AgentRunner:
     # ------------------------------------------------------------------
 
     def _handle_tool(self, name: str, args: dict, log) -> dict:
+        """Run one tool call: refuse a third identical failure, otherwise run it and remember the outcome."""
+        err = self._progress.check(name, args)
+        if err:
+            log(f"[refused] {err}")
+            return {"ok": False, "error": err}
+        result = self._run_tool(name, args, log)
+        self._progress.record(name, args, result)
+        return result
+
+    def _ask_user(self, args: dict, log) -> dict:
+        """Show the existing input box with the model's question; the typed text is the answer."""
+        question = str(args.get("question") or "").strip() or "Wisp needs your input"
+        if not isinstance(self._overlay, Overlay):      # bench / headless: nobody to ask
+            return {"answer": None, "note": "no user available"}
+        from ui.input_dialog import InputDialog
+        self._spinner.hide()
+        self._overlay.show_toast(question, color="#0A84FF", duration_ms=6000)
+        tts.speak(question)
+        answer = InputDialog(self._overlay, placeholder=question).ask()
+        if answer:
+            log(f"  → user answered ({len(answer)} chars)")
+            return {"answer": answer}
+        time.sleep(0.15)           # let the Esc watcher flag a cancel before deciding which it was
+        if AgentRunner._cancelled_flag.is_set():
+            return {"ok": False, "error": "Cancelled by user"}
+        return {"answer": None, "note": "user dismissed"}
+
+    def _run_tool(self, name: str, args: dict, log) -> dict:
+        if name == "ask_user":
+            log(f"[ask_user] {args.get('question', '')}")
+            return self._ask_user(args, log)
         if name == "press_keys":
             err = guards.closing_refusal(str(args.get("keys", "")), self._task)
             if err:
@@ -165,6 +199,8 @@ class AgentRunner:
             else:
                 err = (guards.sensitive_refusal(getattr(self._observer, "snapshot", None), self._task)
                        or guards.target_mismatch(self._observer.element(args.get("id", "")), target)
+                       or guards.editable_refusal(self._observer.element(args.get("id", "")),
+                                                  ELEMENT_ACTIONS.get(name))
                        or guards.overwrite_refusal(self._observer.element(args.get("id", "")),
                                                    ELEMENT_ACTIONS.get(name), self._task))
             if err:                  # refusal: no animation, not a step

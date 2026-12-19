@@ -15,19 +15,19 @@ from executor.runner import AgentRunner
 EXPECTED = json.loads(Path(__file__).with_name("tool_registry_expected.json").read_text("utf-8"))
 
 LEGACY_NAMES = ["screenshot", "find_element", "get_ui_controls", "click", "double_click",
-                "right_click", "type_text", "press_keys", "open_app", "scroll", "hover", "drag", "done"]
+                "right_click", "type_text", "press_keys", "open_app", "open_url", "ask_user", "scroll", "hover", "drag", "done"]
 ELEMENT_NAMES = ["click_element", "double_click_element", "right_click_element", "toggle_element",
                  "type_into", "set_value", "select_option", "find_elements", "refresh_elements",
                  "screenshot", "find_element", "click", "double_click", "right_click", "type_text",
-                 "press_keys", "open_app", "scroll", "hover", "drag", "done"]
+                 "press_keys", "open_app", "open_url", "ask_user", "scroll", "hover", "drag", "done"]
 ALL_NAMES = list(EXPECTED["tools"])
 ALL_NAMES.remove("bogus")
 
 # sha256 of json.dumps(list) — key order preserved / sorted
-LEGACY_HASH = ("1d40a625c632bbed7e48b7d08a0d6e555e285e95d6416af8149318e07579b8ed",
-               "ced5b53fb768e4a54f2d83d3300d6604f2fd9785db107d74cb2ce2a8269f4012")
-ELEMENT_HASH = ("4372bf2cb65a3540be2dda300ed931aad171b6f4cb03215d2b29446415c9b69d",
-                "d0e7522d70cf944246e5bd372aadb9b9eec953b87dd5bb87f2e172234f5585b9")
+LEGACY_HASH = ("7a9a637320c345a4aac172d332b8463f84384547d31a89acb47f53189fcec44f",
+               "078418238f43558980c5686cbd03aee2e970b89092952a3d76c3cca66aacf35b")
+ELEMENT_HASH = ("33a741996f461543e61b4b277857101986e6c86ab591722d084c55ad20d649be",
+                "00dca5746b397c9e4edb0beb30ec32feff5345fd67185d505611141c5d6bed37")
 
 
 def _legacy():
@@ -73,7 +73,7 @@ def test_label_voice_detail_unchanged(name):
 
 def test_destructive_unchanged():
     assert sorted(DESTRUCTIVE) == ["click", "click_element", "double_click", "double_click_element",
-                                   "drag", "open_app", "press_keys", "right_click", "right_click_element",
+                                   "drag", "open_app", "open_url", "press_keys", "right_click", "right_click_element",
                                    "scroll", "select_option", "set_value", "toggle_element",
                                    "type_into", "type_text"]
 
@@ -81,7 +81,7 @@ def test_destructive_unchanged():
 class _Obs:
     def element(self, i):
         from a11y.tree import Element
-        return Element(id=i, ref="r", role="button", name="OK", value=None, states=[],
+        return Element(id=i, ref="r", role="textfield", name="OK", value=None, states=[],
                        bounds=(0, 0, 10, 10), index=0)
     def target_point(self, i): return (300, 400)
     def label(self, i): return "lbl"
@@ -123,6 +123,8 @@ BEHAVIOUR = {
     "type_text": (True, 1, None, False),
     "press_keys": (True, 1, None, False),
     "open_app": (True, 1, None, False),
+    "open_url": (True, 1, None, False),
+    "ask_user": (False, 0, None, False),
     "scroll": (True, 1, [11.0, 12.0], False),
     "hover": (False, 1, [11.0, 12.0], False),
     "drag": (True, 1, [21.0, 22.0], False),

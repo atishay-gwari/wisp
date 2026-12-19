@@ -168,13 +168,168 @@ def _matches(app: Optional[AppInfo], name: str) -> bool:
     return bool(stem) and (want in stem or stem in want or want in (app.title or "").lower())
 
 
+# ---- smart open_app: reuse a window that already exists before launching anything ----
+
+# alias (what the model/user says) -> the name we look for. "browser" resolves to the default browser.
+_ALIASES = {"file explorer": "explorer", "files": "explorer", "windows explorer": "explorer",
+            "task manager": "taskmgr", "command prompt": "cmd", "terminal": "windowsterminal"}
+_BROWSER_ALIASES = {"browser", "web browser", "internet", "internet browser", "the browser"}
+# registry ProgId prefix of the default https handler -> (process stem, Start menu name)
+_PROGID_BROWSERS = (("brave", "brave", "Brave"), ("chromehtml", "chrome", "Google Chrome"),
+                    ("msedge", "msedge", "Microsoft Edge"), ("firefox", "firefox", "Firefox"),
+                    ("opera", "opera", "Opera"), ("vivaldi", "vivaldi", "Vivaldi"),
+                    ("ie.http", "msedge", "Microsoft Edge"))
+_BROWSER_STEMS = ("chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore", "arc")
+_SW_RESTORE = 9
+
+
+def default_browser() -> tuple:
+    """(process stem, Start menu name) of the default browser; Edge when it cannot be read."""
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations"
+                             r"\UrlAssociations\https\UserChoice")
+        progid = str(winreg.QueryValueEx(key, "ProgId")[0]).lower()
+        for prefix, stem, label in _PROGID_BROWSERS:
+            if progid.startswith(prefix):
+                return stem, label
+    except Exception:      # noqa: BLE001 - registry layout varies; Edge ships with Windows
+        pass
+    return "msedge", "Microsoft Edge"
+
+
+def resolve_app_name(name: str) -> tuple:
+    """(window/process name to look for, name to type in Start) after aliases."""
+    key = (name or "").strip().lower()
+    if key in _BROWSER_ALIASES:
+        stem, label = default_browser()
+        return stem, label
+    mapped = _ALIASES.get(key)
+    return (mapped, name) if mapped else (name, name)
+
+
+def _stem_matches(app: AppInfo, want: str) -> bool:
+    stem = (app.process_name or "").lower().removesuffix(".exe")
+    w = want.lower().removesuffix(".exe")
+    return bool(stem and w) and (w in stem or (len(stem) >= 4 and stem in w))
+
+
+def _title_matches(title: str, want: str) -> bool:
+    t, w = (title or "").lower(), want.lower()
+    return t == w or t.endswith(" - " + w) or t.startswith(w + " - ")
+
+
+def _window_pid(handle: Any) -> int:
+    import win32process
+    return win32process.GetWindowThreadProcessId(handle)[1]
+
+
+def _find_existing_window(want: str) -> Optional[AppInfo]:
+    """Topmost visible window of the app `want`: process stem first (UWP apps resolve to their
+    hosted process), then a title like "<doc> - <want>". Wisp's own windows never match."""
+    if not want:
+        return None
+    try:
+        import os
+        infos = []
+        for h in list_windows():
+            try:
+                if _window_pid(h) == os.getpid():
+                    continue
+            except Exception:      # noqa: BLE001
+                pass
+            infos.append(window_info(h))
+        infos = [i for i in infos if i.process_name and not _is_start_host(i)
+                 and (i.title or "").lower() != "program manager"]       # the desktop shell window
+        for i in infos:
+            if _stem_matches(i, want):
+                return i
+        for i in infos:
+            if _title_matches(i.title, want):
+                return i
+    except Exception:      # noqa: BLE001 - never let a probe block a normal launch
+        log.debug("existing-window search failed", exc_info=True)
+    return None
+
+
+def _is_foreground(handle: Any) -> bool:
+    app = foreground_app()
+    return app is not None and app.handle == handle
+
+
+def _show_restored(handle: Any) -> None:
+    import win32gui
+    if win32gui.IsIconic(handle):
+        win32gui.ShowWindow(handle, _SW_RESTORE)
+
+
+def _set_foreground(handle: Any) -> None:
+    ctypes.windll.user32.SetForegroundWindow(int(handle))
+
+
+def _attach_and_focus(handle: Any) -> None:
+    """Borrow the foreground thread's input state so SetForegroundWindow is allowed."""
+    import win32gui
+    import win32process
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    fg = win32gui.GetForegroundWindow()
+    fg_tid = win32process.GetWindowThreadProcessId(fg)[0] if fg else 0
+    me = k.GetCurrentThreadId()
+    attached = bool(fg_tid) and fg_tid != me and u.AttachThreadInput(me, fg_tid, True)
+    try:
+        u.BringWindowToTop(int(handle))
+        u.SetForegroundWindow(int(handle))
+    finally:
+        if attached:
+            u.AttachThreadInput(me, fg_tid, False)
+
+
+def _alt_tap() -> None:
+    """A lone Alt press/release makes Windows accept the next SetForegroundWindow."""
+    u = ctypes.windll.user32
+    u.keybd_event(0x12, 0, 0, 0)
+    u.keybd_event(0x12, 0, 2, 0)
+
+
+def focus_window(handle: Any) -> bool:
+    """Restore if minimized, then bring to the foreground. SetForegroundWindow can be refused, so
+    escalate: plain call -> AttachThreadInput -> Alt tap. True only if it really is in front."""
+    try:
+        _show_restored(handle)
+    except Exception:      # noqa: BLE001
+        log.debug("restore failed", exc_info=True)
+    for attempt in (_set_foreground, _attach_and_focus, lambda h: (_alt_tap(), _set_foreground(h))):
+        try:
+            attempt(handle)
+        except Exception:      # noqa: BLE001 - a refusal is expected; verify below
+            log.debug("foreground attempt failed", exc_info=True)
+        time.sleep(0.05)
+        if _is_foreground(handle):
+            return True
+    return False
+
+
+def _switch_to_existing(want: str, t0: float) -> Optional[dict]:
+    hit = _find_existing_window(want)
+    if hit is None or not focus_window(hit.handle):
+        return None
+    time.sleep(_READY_SEC)
+    app = foreground_app() or hit
+    return {"ok": True, "app": app.process_name, "title": app.title, "how": "switched",
+            "seconds": round(time.monotonic() - t0, 2)}
+
+
 def open_app(name: str, timeout: float = 8.0) -> dict:
-    """Open or switch to an app via the Start menu. Waits until a window other than the starting
-    one (and not the Start/Search host) is in the foreground."""
+    """Switch to the app's window if one is already open; otherwise open it via the Start menu and
+    wait until a window other than the starting one (and not the Start/Search host) is in front."""
     name = (name or "").strip()
     if not name:
         return {"ok": False, "error": "open_app needs an app name"}
     t0 = time.monotonic()
+    want, typed = resolve_app_name(name)
+    switched = _switch_to_existing(want, t0)
+    if switched:
+        return switched
     orig = foreground_app()
     orig_handle = orig.handle if orig else None
 
@@ -182,7 +337,7 @@ def open_app(name: str, timeout: float = 8.0) -> dict:
     t_start = time.monotonic()
     while not _is_start_host(foreground_app()) and time.monotonic() - t_start < _START_WAIT_SEC:
         time.sleep(_POLL_SEC)
-    _write(name)
+    _write(typed)
     time.sleep(_RESULTS_WAIT_SEC)
     _press("enter")
 
@@ -190,17 +345,124 @@ def open_app(name: str, timeout: float = 8.0) -> dict:
     while True:
         app = foreground_app()
         if app is not None and not _is_start_host(app) and app.process_name \
-                and (app.handle != orig_handle or _matches(app, name)):
+                and (app.handle != orig_handle or _matches(app, want)):
             time.sleep(_READY_SEC)
-            return {"ok": True, "app": app.process_name, "title": app.title,
+            return {"ok": True, "app": app.process_name, "title": app.title, "how": "launched",
                     "seconds": round(time.monotonic() - t0, 2)}
         if time.monotonic() >= deadline:
             break
         time.sleep(_POLL_SEC)
     if _is_start_host(foreground_app()):
         _press("esc")                      # close a Start menu that is still open
-    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s — "
-            "check the app name, or use the screenshot to see what is on screen"}
+    return {"ok": False, "error": f"{name!r} did not open within {timeout:g}s — it may not be "
+            "installed. Check the name; for web tasks use open_url, or ask_user."}
+
+
+# ---- open_url: hand the URL to the default browser via the OS (new tab in the user's profile) ----
+
+def _shell_open(url: str) -> None:
+    import os
+    os.startfile(url)      # ShellExecute "open": no new browser process, no profile picker
+
+
+def _is_browser(app: Optional[AppInfo]) -> bool:
+    stem = ((app.process_name if app else "") or "").lower().removesuffix(".exe")
+    return any(b in stem for b in _BROWSER_STEMS)
+
+
+def open_url(url: str, timeout: float = 6.0) -> dict:
+    """Open `url` in the default browser and wait (bounded) for a browser window to be in front."""
+    url = (url or "").strip()
+    if not url:
+        return {"ok": False, "error": "open_url needs a url"}
+    t0 = time.monotonic()
+    before = foreground_app()
+    try:
+        _shell_open(url)
+    except OSError as e:
+        return {"ok": False, "error": f"could not open {url!r}: {e}"}
+    deadline = time.monotonic() + timeout
+    while True:
+        app = foreground_app()
+        moved = app is not None and before is not None and (
+            app.handle != before.handle or app.title != before.title)
+        if _is_browser(app) and (moved or before is None):
+            time.sleep(_READY_SEC)
+            app = foreground_app() or app
+            return {"ok": True, "app": app.process_name, "title": app.title, "url": url,
+                    "how": "opened_url", "seconds": round(time.monotonic() - t0, 2)}
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_SEC)
+    app = foreground_app()
+    if _is_browser(app):       # same tab/title already showing: the page is the one we asked for
+        return {"ok": True, "app": app.process_name, "title": app.title, "url": url,
+                "how": "opened_url", "seconds": round(time.monotonic() - t0, 2)}
+    return {"ok": False, "error": "no browser window came to the foreground after open_url — "
+            "take a screenshot to see what happened, or ask_user."}
+
+
+# ---- elevation: Windows (UIPI) silently drops input sent to an administrator window ----
+
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_TOKEN_QUERY = 0x0008
+_TOKEN_ELEVATION = 20
+_ERROR_ACCESS_DENIED = 5
+
+
+def _pid_elevated(pid: int) -> Optional[bool]:
+    """TokenElevation of a process: True/False, or None if it cannot be determined. A token that
+    a same-user process may not even open is an elevated one, so access-denied there means True."""
+    from ctypes import wintypes
+    k, a = ctypes.windll.kernel32, ctypes.windll.advapi32
+    k.OpenProcess.restype = wintypes.HANDLE
+    proc = k.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not proc:
+        return None
+    token = wintypes.HANDLE()
+    try:
+        if not a.OpenProcessToken(proc, _TOKEN_QUERY, ctypes.byref(token)):
+            return True if ctypes.GetLastError() == _ERROR_ACCESS_DENIED else None
+        elevated, size = wintypes.DWORD(0), wintypes.DWORD(0)
+        ok = a.GetTokenInformation(token, _TOKEN_ELEVATION, ctypes.byref(elevated),
+                                   ctypes.sizeof(elevated), ctypes.byref(size))
+        return bool(elevated.value) if ok else None
+    finally:
+        if token:
+            k.CloseHandle(token)
+        k.CloseHandle(proc)
+
+
+def is_elevated(handle: Any) -> bool:
+    """True if the process that owns the window handle runs as administrator (False if unknown)."""
+    try:
+        return _pid_elevated(_window_pid(handle)) is True
+    except Exception:      # noqa: BLE001
+        return False
+
+
+def self_elevated() -> bool:
+    """True if Wisp itself runs as administrator."""
+    import os
+    try:
+        return _pid_elevated(os.getpid()) is True
+    except Exception:      # noqa: BLE001
+        return False
+
+
+def pid_alive(pid: int) -> bool:
+    """True if a process with this pid is still running (never os.kill on Windows: it terminates)."""
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    k.OpenProcess.restype = wintypes.HANDLE
+    h = k.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
 
 
 def browser_url(handle: Any) -> str:

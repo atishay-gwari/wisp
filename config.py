@@ -156,3 +156,8 @@ A11Y_COMPACT = True              # compact snapshot output (False made no measur
 DEBUG_LOG_MODEL_INPUT = False     # True: append each element list exactly as sent to the model (post-redaction) to logs/model_input.log (local only)
 A11Y_THIN_LIST = 5              # after open_app, a list this short (e.g. a UWP frame host) is re-read via the foreground window
 A11Y_THIN_TREE = 5              # fewer interactive elements than this -> attach a screenshot
+
+# ---- robustness guards (executor/progress.py, executor/observer.py, wisp_platform open_*) ----
+REPEAT_FAIL_LIMIT = 2            # the same tool + args may fail this many times; the next identical call is refused
+NO_PROGRESS_STREAK = 4           # this many state-changing turns in a row with an unchanged element list -> nudge the model
+OPEN_URL_WAIT_SEC = 6.0          # open_url waits at most this long for a browser window to take the foreground

@@ -232,7 +232,7 @@ def test_open_app_observes_new_app_without_settle(setup, ctx):
     rec.run(ctx, observer=obs)
     assert [c[0] for c in obs.calls] == [ctx.process_name, "notepad.exe", "notepad.exe", "notepad.exe"]
     assert obs.settles[1] is False and obs.kwargs[1]["opened_app"] is True
-    assert obs.kwargs[2] == {"keyboard_only": True, "opened_app": False, "force": False}
+    assert obs.kwargs[2] == {"keyboard_only": True, "opened_app": False, "force": False, "acted": True}
     assert obs.settles[2] is True
     assert obs.kwargs[3]["keyboard_only"] is False and obs.settles[3] is True
 

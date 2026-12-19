@@ -19,7 +19,7 @@ class FakeObs:
 
     def element(self, i):
         from a11y.tree import Element
-        return (Element(id=i, ref="r", role="button", name="OK", value=None, states=[],
+        return (Element(id=i, ref="r", role="textfield", name="OK", value=None, states=[],
                         bounds=(0, 0, 10, 10), index=0) if i in self.points else None)
 
     def target_point(self, i):

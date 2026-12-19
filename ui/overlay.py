@@ -17,12 +17,13 @@ import functools
 import threading
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, QObject, QTimer, Signal
-from PySide6.QtGui import QPainter, QColor, QFont, QPen, QBrush, QPainterPath
+from PySide6.QtCore import Qt, QObject, QTimer, Signal, QRectF
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QBrush, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
 import config
-from ui.panel import AcrylicPanel, TEXT, ACCENT
+from ui.panel import (AcrylicPanel, TEXT, ACCENT, R_PILL, R_LG, S4, S5, font, fit_width,
+                      wrap_lines)
 from wisp_platform import plat
 from core.capture import monitor_rect
 
@@ -97,23 +98,40 @@ class _OverlayWindow(QWidget):
 
 class _ToastPanel(AcrylicPanel):
     def __init__(self, message: str, color: str):
-        super().__init__(radius=22)
-        self._message = message
-        self._color   = _qcolor(color)
-        self.resize(480, 48)
+        super().__init__(radius=R_PILL)
+        self._color = _qcolor(color)
+        self._font = font(14)
+        fm = QFontMetrics(self._font)
+        left, right, max_w, min_w = 38, S5, 560, 220
+        text_max = max_w - left - right
+        # single line when it fits; otherwise wrap to at most 2 lines
+        self._lines = wrap_lines(message, fm, text_max, 2) or [""]
+        widest = max(fm.horizontalAdvance(l) for l in self._lines)
+        w = fit_width(widest + left + right, min_w, max_w)
+        self._lh = fm.height() + 2
+        h = max(44, self._lh * len(self._lines) + 24)
+        self._left, self._right = left, right
+        self.set_card_size(w, h)
+        if len(self._lines) > 1:
+            self._radius = R_LG
 
     def paint_content(self, p: QPainter):
-        h = self.height()
-        # accent dot
-        p.setBrush(QBrush(self._color))
+        h, w = self.card_h, self.card_w
+        # accent dot with a soft halo
+        c = self._color
         p.setPen(Qt.NoPen)
-        p.drawEllipse(18, h // 2 - 5, 10, 10)
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 55))
+        p.drawEllipse(QRectF(S4 - 4, h / 2 - 9, 18, 18))
+        p.setBrush(QBrush(c))
+        p.drawEllipse(QRectF(S4, h / 2 - 5, 10, 10))
         # text
         p.setPen(QPen(TEXT))
-        f = QFont(config.UI_FONT, 11)
-        p.setFont(f)
-        p.drawText(40, 0, self.width() - 52, h,
-                   Qt.AlignVCenter | Qt.AlignLeft, self._message)
+        p.setFont(self._font)
+        y = (h - self._lh * len(self._lines)) / 2
+        for line in self._lines:
+            p.drawText(QRectF(self._left, y, w - self._left - self._right, self._lh),
+                       Qt.AlignVCenter | Qt.AlignLeft, line)
+            y += self._lh
 
 
 class Overlay:
@@ -204,7 +222,7 @@ class Overlay:
             self._toast.close()
         ml, mt, mw, mh = monitor_rect()
         t = _ToastPanel(message, color)
-        t.move(ml + mw // 2 - t.width() // 2, mt + mh - 96)
+        t.move(ml + mw // 2 - t.width() // 2, mt + mh - 96 - t._m)
         t.show()
         self._toast = t
         QTimer.singleShot(duration_ms, t.close)
