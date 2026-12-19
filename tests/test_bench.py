@@ -205,7 +205,7 @@ def test_load_wisp_rejects_other_root(patcher, tmp_path):
 
 
 def test_patcher_restores_classmethod(patcher):
-    from executor.agent_runner import AgentRunner
+    from executor.runner import AgentRunner
     before = vars(AgentRunner)["_ensure_poller"]
     patcher.set(AgentRunner, "_ensure_poller", classmethod(lambda cls: None))
     patcher.restore()
@@ -256,3 +256,27 @@ def test_csv_appends_across_invocations(tmp_path):
     rb.main(["--dry-run", "--runs", "1", "--tasks", "notepad", "--out", str(out)])
     assert len(read(out)) == 2
     assert out.read_text(encoding="utf-8").count("timestamp") == 1
+
+
+def test_import_first_falls_back_to_old_tag_layout(tmp_path, monkeypatch):
+    """Old Wisp tags use the pre-split module names: import_first must find them."""
+    for pkg, mod, body in (("legacy_a", "agent", "def _call_with_retry(): pass\n"),
+                           ("legacy_e", "agent_runner", "class AgentRunner: pass\n")):
+        (tmp_path / pkg).mkdir()
+        (tmp_path / pkg / "__init__.py").write_text("")
+        (tmp_path / pkg / f"{mod}.py").write_text(body)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    llm = rb.import_first("legacy_a.llm", "legacy_a.agent")
+    runner = rb.import_first("legacy_e.runner", "legacy_e.agent_runner")
+    assert hasattr(llm, "_call_with_retry") and hasattr(runner, "AgentRunner")
+    assert rb.import_first("legacy_a.agent", "legacy_a.llm") is llm       # new path wins when present
+
+
+def test_import_first_does_not_hide_broken_dependencies(tmp_path, monkeypatch):
+    (tmp_path / "brokenpkg").mkdir()
+    (tmp_path / "brokenpkg" / "__init__.py").write_text("")
+    (tmp_path / "brokenpkg" / "new.py").write_text("import no_such_dependency_xyz\n")
+    (tmp_path / "brokenpkg" / "old.py").write_text("")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(ModuleNotFoundError, match="no_such_dependency_xyz"):
+        rb.import_first("brokenpkg.new", "brokenpkg.old")

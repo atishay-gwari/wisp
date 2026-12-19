@@ -1,7 +1,7 @@
 import pytest
-from ai import agent
-from ai.agent import (_normalize_coords, _args_to_screen, _result_to_image,
-                      _compress_history, _prune_old_screenshots, _args_summary)
+from ai.coords import _COORD_KEYS, _normalize_coords, _args_to_screen, _result_to_image
+from ai.history import _compress_history, _prune_old_screenshots
+from ai.loop import _args_summary
 
 
 def img_msg(tag, text="shot"):

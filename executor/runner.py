@@ -1,5 +1,5 @@
 # executor/runner.py — AgentRunner: per-step cursor animation, Safe Mode confirms, voice, Esc and F9 handling.
-# Used by: executor/agent_runner.py (re-export), used by main.py and bench/run_bench.py.
+# Used by: main.py and bench/run_bench.py.
 # Rule: Esc is the safety stop and must always cancel the running task.
 
 import logging
@@ -73,7 +73,7 @@ class AgentRunner:
         # always has a visible on-screen guide, even for keyboard-only steps.
         self._cursor.show(self._sw / 2, self._sh / 2)
 
-        from ai.agent import run_agent
+        from ai.loop import run_agent
         from core.session_memory import build_prefix
         memory = build_prefix(context.app_name, context.domain)
         if prev_query:

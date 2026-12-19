@@ -1,13 +1,11 @@
 from unittest.mock import MagicMock
 
-from executor import agent_runner, dispatch, runner
+from executor import dispatch, runner
 from ui import tooltip
 
 
-def test_agent_runner_reexports_runner():
-    assert agent_runner.AgentRunner is runner.AgentRunner
-    assert agent_runner._TOOL_LABELS is runner._TOOL_LABELS
-    assert agent_runner._TTS_TEMPLATES is runner._TTS_TEMPLATES
+def test_runner_exposes_registry_derived_tables():
+    assert runner.AgentRunner and runner._TOOL_LABELS and runner._TTS_TEMPLATES
 
 
 def test_click_dispatch_calls_dispatch_module_actions(monkeypatch):

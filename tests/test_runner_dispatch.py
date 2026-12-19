@@ -4,7 +4,7 @@ import pytest
 
 import config
 from executor import dispatch
-from executor.agent_runner import AgentRunner
+from executor.runner import AgentRunner
 
 
 @pytest.fixture

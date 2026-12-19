@@ -1,0 +1,62 @@
+# Wisp — where to change what
+
+Read `ARCHITECTURE.md` for how a step flows; this page tells you which file to open.
+
+## Where do I change…?
+
+| I want to… | Open | Also touch |
+|---|---|---|
+| add or change an agent tool (schema, tooltip text, voice line, Safe Mode flag) | `ai/tools.py` | `executor/dispatch.py` if it needs new routing; `tests/tool_registry_expected.json` |
+| change the system prompt | `ai/prompts.py` | |
+| change model, retries or the fallback chain | `ai/llm.py` | `config.py` (`AI_MODEL`, `MODEL_FALLBACKS`) |
+| change the agent loop (steps, stall handling, message order) | `ai/loop.py` | `ai/history.py` for compression and pruning |
+| change what the model sees each step (element list, thin-tree screenshot) | `executor/observer.py` | `a11y/tree.py` (row format, secret filtering) |
+| change how an element action runs (headless first, STALE_REF retry, pointer fallback) | `a11y/act.py` | `a11y/provider.py`, `a11y/client.py` |
+| change where snapshots come from (agent-desktop vs UIA) | `a11y/provider.py` | `config.py` (`A11Y_BACKEND`) |
+| change the glowing cursor look or animation | `ui/cursor.py` | `config.py` (colours) |
+| change tooltips, HUD pill, input box, toasts | `ui/tooltip.py`, `ui/loading.py`, `ui/input_dialog.py`, `ui/overlay.py` | `ui/panel.py` |
+| change Safe Mode (what asks first, the confirm card) | `ui/confirm_dialog.py` and the `destructive` flag in `ai/tools.py` | `executor/runner.py` |
+| change per-step cursor, voice, pause and cancel handling | `executor/runner.py` | |
+| change the hotkey, the pipeline or the follow-up prompt | `main.py` | `core/app_state.py` |
+| change Windows or macOS specifics (screen size, keys, blur, active window) | `wisp_platform/` | `wisp_platform/windows.py`, `wisp_platform/base.py` |
+| change screenshot capture or coordinate mapping | `core/capture.py` | `ai/coords.py` |
+| change a setting or default | `config.py` | `.env.example` for secrets |
+| change the benchmark | `bench/run_bench.py`, `bench/tasks.py` | `bench/README.md` |
+
+## Tests
+
+| Area | File |
+|---|---|
+| layer rules and module headers | `tests/test_layers.py` |
+| doc paths exist | `tests/test_docs_paths.py` |
+| tool table | `tests/test_tool_registry.py` |
+| agent loop | `tests/test_agent_loop.py`, `tests/test_agent_elements.py`, `tests/test_agent_helpers.py` |
+| runner and dispatch | `tests/test_runner_dispatch.py`, `tests/test_runner_elements.py` |
+| element actions, tree, provider | `tests/test_a11y_act.py`, `tests/test_a11y_tree.py`, `tests/test_a11y_provider.py` |
+| observer | `tests/test_observer.py` |
+| coordinates | `tests/test_capture_coords.py` |
+| platform layer | `tests/test_platform.py` |
+| benchmark harness | `tests/test_bench.py` |
+
+## Rules that must not break
+
+- **Coordinates:** the model sees image pixels only; convert at the tool boundary with `core/capture.py` `coord_space` (`ai/coords.py`). Never mix image and screen pixels.
+- **Threads:** touch Qt only on the main thread, via `overlay.run_on_main`.
+- **Esc always cancels** the running task, even while paused or waiting on a confirm.
+- **Windows calls** (`win32*`, `ctypes.windll`, `pywinauto`, `psutil`) live only in `wisp_platform/windows.py`, `wisp_platform/win_acrylic.py` and `tools/uia.py`. Everything else uses `from wisp_platform import plat`.
+- **Passwords and protected fields are never sent to the model** (`a11y/tree.py`).
+- **Pointer fallback only when the headless action provably was not delivered**, so a toggle can never fire twice (`a11y/act.py`).
+- **Never read or commit `.env`.** Tools must not open it.
+- **Layer rules** (who may import whom) are enforced by `tests/test_layers.py`; fix the import, don't edit the rule.
+- Every module starts with `# <path> — <what it does>` and a `Used by:` line.
+
+## How to verify a change
+
+```
+C:/Users/atish/.conda/envs/assistant-cursor/python.exe -m pytest
+C:/Users/atish/.conda/envs/assistant-cursor/python.exe -m bench.run_bench --dry-run --runs 1 --label dry --out bench/_dry.csv
+```
+
+The dry run uses a fake model and mocked input: expect 100% success and 2 model calls per task. Delete `bench/_dry.csv` afterwards.
+
+**Never run Wisp live without the user's OK — it moves the real mouse and types on the real keyboard.**

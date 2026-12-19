@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from ai import agent
+from ai import history, llm, prompts
 from tests.test_agent_loop import Rec, ctx, reply, setup, tc  # noqa: F401  (fixtures)
 
 PLACEHOLDER = "[older element list removed — use the latest list]"
@@ -149,28 +149,28 @@ def test_tools_in_element_mode(setup, ctx):
     client = setup([reply([tc("done", {"summary": "s"})])])
     Rec().run(ctx, observer=FakeObserver())
     n = names(client.calls[0])
-    for t in agent.ELEMENT_TOOLS:
+    for t in llm.ELEMENT_TOOLS:
         assert t["function"]["name"] in n
     assert "get_ui_controls" not in n
     assert {"screenshot", "click", "type_text", "press_keys", "scroll", "done"} <= set(n)
     assert {"click_element", "double_click_element", "right_click_element", "toggle_element",
             "type_into", "set_value", "select_option", "find_elements",
-            "refresh_elements"} == {t["function"]["name"] for t in agent.ELEMENT_TOOLS}
+            "refresh_elements"} == {t["function"]["name"] for t in llm.ELEMENT_TOOLS}
 
 
 def test_tools_in_legacy_mode_unchanged(setup, ctx):
     client = setup([reply([tc("done", {"summary": "s"})])])
     Rec().run(ctx)
-    assert client.calls[0]["tools"] is agent.TOOLS
+    assert client.calls[0]["tools"] is llm.TOOLS
 
 
 def test_system_prompts(setup, ctx):
     client = setup([reply([tc("done", {"summary": "s"})])])
     Rec().run(ctx, observer=FakeObserver())
-    assert client.calls[0]["messages"][0]["content"] == agent.SYSTEM_PROMPT_ELEMENTS
+    assert client.calls[0]["messages"][0]["content"] == prompts.SYSTEM_PROMPT_ELEMENTS
     client = setup([reply([tc("done", {"summary": "s"})])])
     Rec().run(ctx)
-    assert client.calls[0]["messages"][0]["content"] == agent.SYSTEM_PROMPT
+    assert client.calls[0]["messages"][0]["content"] == prompts.SYSTEM_PROMPT
 
 
 def test_compress_keeps_latest_element_list():
@@ -179,7 +179,7 @@ def test_compress_keeps_latest_element_list():
             {"role": "user", "content": "Elements now:\nold"},
             {"role": "tool", "content": "{}"},
             {"role": "user", "content": "Elements now:\nlatest"}]
-    agent._compress_history(msgs, ["click_element(id='e1') → ok=True"], "task")
+    history._compress_history(msgs, ["click_element(id='e1') → ok=True"], "task")
     assert len(msgs) == 4
     assert "Progress so far" in msgs[2]["content"]
     assert msgs[3]["content"] == "Elements now:\nlatest"
@@ -189,7 +189,7 @@ def test_compress_legacy_unchanged_without_lists():
     shot = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "u"}}]}
     msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"},
             {"role": "tool", "content": "{}"}, shot]
-    agent._compress_history(msgs, ["a"], "task")
+    history._compress_history(msgs, ["a"], "task")
     assert msgs[-1] is shot and len(msgs) == 4
 
 

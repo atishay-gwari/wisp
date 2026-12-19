@@ -13,6 +13,7 @@ import argparse
 import contextlib
 import csv
 import datetime as _dt
+import importlib
 import os
 import statistics
 import subprocess
@@ -82,6 +83,17 @@ class Patcher:
 # Wisp loading + patching
 # --------------------------------------------------------------------------
 
+def import_first(*names: str):
+    """Import and return the first module in `names` that exists (new path, then old-tag path)."""
+    for name in names[:-1]:
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            if exc.name != name:                     # a real missing dependency inside it: don't hide it
+                raise
+    return importlib.import_module(names[-1])
+
+
 def load_wisp(root, patcher: Patcher) -> SimpleNamespace:
     root = prepend_sys_path(root)
     import config                                   # noqa: E402  (after sys.path)
@@ -98,11 +110,9 @@ def load_wisp(root, patcher: Patcher) -> SimpleNamespace:
                       ("TTS_ENABLED", False)):
         patcher.set(config, name, val)
 
-    from executor.agent_runner import AgentRunner
-    try:                                    # model client/retry live in ai.llm; older Wisp tags kept them in ai.agent
-        import ai.llm as llm_mod
-    except ImportError:
-        import ai.agent as llm_mod
+    # New module paths first, then the layout of older Wisp tags (Phase 7 benchmarks them too).
+    AgentRunner = import_first("executor.runner", "executor.agent_runner").AgentRunner
+    llm_mod = import_first("ai.llm", "ai.agent")      # holds _call_with_retry
     import core.capture as capture
     import context.detector as detector
     return SimpleNamespace(config=config, AgentRunner=AgentRunner, llm=llm_mod,

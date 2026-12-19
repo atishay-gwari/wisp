@@ -1,4 +1,4 @@
-"""Patch targets after the ai/agent.py split: the loop must read llm.* through the module."""
+"""Patch targets after the loop/llm split: the loop must read llm.* through the module."""
 import pytest
 
 from ai import llm

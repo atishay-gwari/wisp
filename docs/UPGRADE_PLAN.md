@@ -141,8 +141,8 @@ Rules: move code first and improve it in a separate commit; old import paths kee
 - [x] R3 Split `executor/agent_runner.py` into `runner.py`, `dispatch.py`, `tooltip.py`
 - [x] R4 `ui/` folder for overlay, cursor, panels, dialogs (capture + app state stay in `core/`)
 - [x] R5 Layer test (allowed imports) + 3-line header on every module
-- [ ] R6 `docs/MAP.md`, rewrite `CLAUDE.md` + `ARCHITECTURE.md`; remove the temporary re-export files
-- [ ] Tag `refactor-done`, push
+- [x] R6 `docs/MAP.md`, rewrite `CLAUDE.md` + `ARCHITECTURE.md`; remove the temporary re-export files
+- [x] Tag `refactor-done`, push
 
 ### Phase 5: macOS
 - [ ] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check)
@@ -186,4 +186,5 @@ Rules: move code first and improve it in a separate commit; old import paths kee
 - 2026-12-19: Phase 3B check for Phase 7: after a click the next element list is read right away; if a page loads slowly (e.g. Settings) the list may be one step behind. Watch for this live; fix = short wait-for-change in `observe`.
 - 2026-12-19: Phase 4: on Windows, Esc/F9 and Safe Mode keys keep the proven GetAsyncKeyState polling behind the `KeyWatcher` interface (Esc is the safety stop); the pynput watcher is for macOS only. Left for Phase 5: Cmd+C in selected-text capture, `wisp_platform` in build hidden imports, Helvetica Neue font fallback.
 - 2026-12-19: User asked for a refactor so humans and agents can follow the code easily; added Phase 4.5 before Phase 5.
+- 2026-12-19: Phase 4.5 done: 442 tests. ai/agent.py and executor/agent_runner.py removed; bench loads old tags through `import_first` (new path, then old) so Phase 7 still works.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

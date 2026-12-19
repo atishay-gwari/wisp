@@ -1,148 +1,91 @@
 # Wisp — Architecture
 
-A Windows desktop tool that summons an AI agent via hotkey. It screenshots the
-screen, reads the user's goal, and **autonomously drives the mouse and
-keyboard** through an agentic tool-use loop — while an animated glowing cursor
-shows the user what the agent is doing. Safe Mode pauses before every
-destructive action for user confirmation.
+(Formerly "Assistant Cursor".) Wisp is a desktop tool you summon with a hotkey. You type a goal; an LLM
+(gemini-2.5-flash via OpenRouter) then works in a tool-use loop. Each step it reads a compact **list of
+on-screen elements** from the OS accessibility tree (via agent-desktop, with a Windows UIA fallback),
+picks a tool such as `click_element("e12")`, and Wisp performs it — headless when possible, with the real
+mouse otherwise — while a glowing overlay cursor shows the user what is happening. Safe Mode asks before
+every destructive action; Esc always cancels. For short map-style navigation see `docs/MAP.md`.
 
----
-
-## Stack
-
-- **Python 3.11** (conda env: `assistant-cursor`)
-- **AI**: `google/gemini-2.5-flash` via OpenRouter (OpenAI-compatible tool-use
-  API), with a config-driven fallback model chain
-- **UI**: `PySide6` (Qt) — fullscreen transparent click-through overlay for the
-  glowing cursor/tooltip (antialiased QPainter) + frosted **acrylic** panels for
-  the Spotlight input, top-center HUD pill, confirm card and toast (macOS-style
-  black theme with Windows blur-behind)
-- **Hotkey**: `pynput` global listener
-- **Screen capture**: `mss` (downscaled JPEG for the AI; `CoordSpace` maps
-  between image and screen pixel coordinates)
-- **UI Automation**: `pywinauto` (element lookup) + `pyautogui` (input)
-- **Windows APIs**: `pywin32` + `psutil` for active window detection
-- **Config**: `.env` file loaded via `python-dotenv`
-
----
-
-## Project Structure
+## Packages and who may import whom
 
 ```
-assistant-cursor/
-├── main.py                  # Entry point — FSM, hotkey → pipeline, follow-up loop
-├── config.py                # All settings; loads .env on import
-├── requirements.txt / environment.yml
-├── .env                     # OPENROUTER_API_KEY (never commit)
-│
-├── core/
-│   ├── capture.py           # mss capture → JPEG b64 + CoordSpace (image↔screen)
-│   ├── input_dialog.py      # Spotlight-style centered input (tkinter)
-│   ├── overlay.py           # Fullscreen transparent topmost window + toasts
-│   ├── cursor.py            # Animated glowing circle (pulse, burst, ease-in-out)
-│   ├── loading.py           # Top-center HUD pill spinner with step badge
-│   ├── confirm_dialog.py    # Safe Mode confirm card (Space/S/Esc)
-│   ├── tts.py               # Optional pyttsx3 readout
-│   ├── app_state.py         # Thread-safe lifecycle FSM
-│   ├── session_logger.py    # Append-only sessions.json
-│   ├── session_memory.py    # Recent-session context prefix for the agent
-│   └── logging_setup.py     # Console + rotating file logging
-│
-├── ai/
-│   └── agent.py             # Agentic loop: tool schema, retry/fallback chain,
-│                            #   history compression, coord-space conversion
-│
-├── context/
-│   └── detector.py          # Active app/domain + selected text + browser URL
-│
-├── tools/
-│   ├── screen.py            # screenshot tool
-│   ├── uia.py               # find_element / get_ui_controls (+ fuzzy match,
-│   │                        #   optional vision grounding verification)
-│   └── actions.py           # click/type/press_keys/scroll/drag via pyautogui
-│
-├── executor/
-│   └── agent_runner.py      # UI controller: cursor animation, tooltips,
-│                            #   Safe Mode confirms, TTS, tool dispatch
-└── build/build.py           # PyInstaller packaging
+                 main.py            hotkey, FSM, capture → input → run → follow-up
+                    │
+                    ▼
+               executor/            runner (per-step UX), dispatch, observer
+              ╱    │     ╲
+             ▼     ▼      ▼
+           ai/    ui/    a11y/ ──► tools/        tools/ = pyautogui input, screenshot, UIA
+   (loop, llm,   (Qt)    (tree,                  
+   prompts,        │      act,
+   history,        │     provider)
+   coords)         │        │
+        ╲          ▼        ▼
+         ╲──►  core/  context/   (capture, app state, memory, TTS · active window)
+                    │
+                    ▼
+            wisp_platform/        the only OS-specific code (windows.py; mac.py in Phase 5)
+                    │
+                    ▼
+                 config.py
+
+   ai/tools.py: the shared tool table, stdlib only — any layer may import it.
 ```
 
----
+Rules (enforced by `tests/test_layers.py`): lower layers (`core/`, `context/`, `tools/`, `a11y/`) never
+import `ui/`, `executor/`, `ai.loop` or `main`; `ui/` imports no `executor/`, `a11y/`, `tools/` or `ai/`
+(except `ai.tools`); `ai/` reaches the UI only through callbacks; `executor/` never imports `main`;
+`wisp_platform/` imports only `config`; Windows-only APIs stay in `wisp_platform/windows.py`,
+`wisp_platform/win_acrylic.py` and `tools/uia.py`.
 
-## Key Concepts
+## One step, end to end
 
-### Agentic loop
-`ai/agent.py run_agent()` sends the screenshot + task to the model with a tool
-schema (screenshot, find_element, get_ui_controls, click, type_text,
-press_keys, scroll, hover, drag, done). Each tool call is dispatched through
-`executor/agent_runner.py`, which animates the assistant cursor, shows a
-tooltip, enforces Safe Mode, then executes via `tools/`. After each
-screen-changing action a fresh screenshot is auto-appended. History is
-compressed every 8 steps (keeping the latest screenshot); old screenshots are
-pruned to the 2 most recent.
+1. **Hotkey.** `main.py` `on_hotkey()` flashes the overlay and moves the `AppFSM` (`core/app_state.py`) IDLE → ACTIVATED. A second press while busy is ignored with a toast. A worker thread starts `_pipeline()`.
+2. **Capture + context.** `core/capture.py` grabs the screen (mss), downsizes it to ≤1280 px wide JPEG and fills `coord_space` (image ↔ screen mapping). `context/detector.py` reads the active app, window title, selected text and browser URL.
+3. **Input.** `ui/input_dialog.py` shows the Spotlight-style box; the goal comes back to the worker thread. Empty → cancelled.
+4. **Runner starts.** `executor/runner.py` `AgentRunner.run()` makes an `Observer` (`executor/observer.py`), shows the cursor, and calls `ai.loop.run_agent(...)` with callbacks.
+5. **Observe.** `Observer.observe()` asks the provider (`a11y/provider.py`: agent-desktop, else UIA) for a snapshot and renders it with `a11y/tree.py` as rows like `e1 button "Save"`. Password fields are dropped. A screenshot is attached only if the tree is thin or unavailable.
+6. **Model call.** `ai/loop.py` sends prompt + element list to `ai/llm.py`, which retries and walks the fallback model chain. Old element lists and screenshots are pruned (`ai/history.py`); history is compressed every 8 steps.
+7. **Tool call.** The model replies with e.g. `click_element(id="e12", reason="…")`. `ai/coords.py` converts any pixel arguments from image to screen coordinates; element ids need no conversion.
+8. **Registry lookup.** `executor/runner.py` `_handle_tool()` looks the tool up in `ai/tools.py` (label, voice line, `destructive`, `animates`, `burst`, `keyboard`). For element tools it resolves the element's screen point from the current snapshot; an unknown id returns an error to the model.
+9. **Pause / cancel.** If F9 paused the run it waits; if Esc was pressed it returns "Cancelled".
+10. **Safe Mode.** If `config.SAFE_MODE` and the tool is `destructive`, `ui/confirm_dialog.py` asks: Space = confirm, S = skip (model gets `skipped`), Esc = cancel the whole task.
+11. **Cursor animation.** Tools that `animate` glide the cursor to the target, show a tooltip (`ui/tooltip.py`), settle briefly, and burst on clicks. Keyboard tools only show a tooltip. Voice readout (`core/tts.py`) is optional.
+12. **Dispatch.** `executor/dispatch.py` routes the call. Element tools go to `Observer.perform()` → `a11y/act.py` `perform()`: **headless first** (UIA pattern through agent-desktop, no mouse). On `STALE_REF` it re-snapshots, finds the same role + name, and retries **once**. Only if the headless action provably was **not delivered** does it fall back to the real pointer (`tools/actions.py`). Pixel tools (`click`, `drag`, …) call `tools/actions.py` directly.
+13. **Result.** The result dict is logged, step counters update, and it goes back to the model.
+14. **Next observation.** If the tool changes the screen (flag in `ai/tools.py`), `observe()` runs again; the old list is expired and the new one appended.
+15. **Repeat** from step 6 until the model calls `done`, the user cancels, the model stalls (3 text-only replies), or 25 steps pass. `done` shows its summary in a tooltip.
+16. **Follow-up.** `main.py` shows "Anything else?"; a new goal re-runs from step 2's capture. When finished the FSM returns to IDLE and `core/session_logger.py` records the session.
 
-### Coordinate spaces — critical invariant
-Screenshots sent to the AI are downscaled (≤1280px wide). **The model works
-entirely in image coordinates**; `core/capture.py`'s module-level `coord_space`
-converts to absolute screen pixels at the tool boundary (in `ai/agent.py`):
-model args → `to_screen()` before dispatch, UIA results → `to_image()` before
-being returned to the model. Never mix the two spaces.
+## Threads
 
-### Threading model
-- **Main thread** — tkinter overlay (all UI must run here)
-- **Background thread** — `GlobalHotKeys` listener (always running)
-- **Worker thread** — capture → input → agent loop (per activation)
-- Cross-thread communication via `overlay.run_on_main(fn)`
-- Esc cancellation via a `GetAsyncKeyState` poller thread
+| Thread | Runs | Rule |
+|---|---|---|
+| Main | Qt event loop: overlay, cursor, panels, dialogs | All Qt access here; others call `overlay.run_on_main(fn)` |
+| Hotkey | `pynput` `GlobalHotKeys` (always on) | Only starts the pipeline |
+| Worker | one per activation: capture → input → agent loop → tools | Blocks on dialogs through `run_on_main` |
+| KeyWatcher | `wisp_platform` key poller for Esc / F9 (and Space / S / Enter in dialogs) | Esc sets `AgentRunner._cancelled_flag` |
 
-### Transparent overlay + acrylic panels
-`overlay.py` is a frameless Qt `QWidget` with `WA_TranslucentBackground` and
-`WindowTransparentForInput` (click-through), spanning the virtual desktop. It
-paints a registry of **layers** (cursor, click burst, tooltip, hotkey flash)
-via antialiased `QPainter` in absolute screen coords. Frosted **panels**
-(input, HUD pill, confirm, toast) are separate top-level windows whose
-backdrop is blurred via the undocumented `SetWindowCompositionAttribute`
-acrylic API (`core/win_acrylic.py`), since blur-behind applies per-window.
-Worker threads marshal onto the Qt thread through `overlay.run_on_main()`
-(a queued signal).
+A short-lived `a11y-init` thread warms the accessibility provider at startup.
 
----
+## Two modes
 
-## Running
+- **Element mode** (`config.A11Y_BACKEND` = `"agent_desktop"` or `"uia"`): the model sees the element list and uses element tools (`click_element`, `type_into`, `set_value`, `toggle_element`, `select_option`, `find_elements`, `refresh_elements`). Screenshots only when the tree is thin or the model asks.
+- **Legacy screenshot mode** (`A11Y_BACKEND = "off"`): the model sees a screenshot every call and uses pixel tools (`click`, `type_text`, `get_ui_controls`, …) in image coordinates. Also the automatic fallback if the provider can't start.
 
-```bash
-conda activate assistant-cursor
-python main.py
-# Press Ctrl+Shift+Space over any app, type your goal, hit Enter
-# Esc cancels · Safe Mode: Space confirm / S skip / Esc cancel
-# After a task completes, a follow-up input appears ("Anything else?")
-```
+## Glossary
 
-Logs: console + `logs/app.log` (rotating).
-
----
-
-## Environment Variables (.env)
-
-| Key | Description |
-|---|---|
-| `OPENROUTER_API_KEY` | Your OpenRouter API key from openrouter.ai/keys |
-
----
-
-## What's Built
-- [x] Phase 1: hotkey, capture, overlay, animated cursor, input dialog
-- [x] Phase 2: agentic tool-use loop, Safe Mode, TTS, session memory,
-      grounding verification, model fallback chain, PyInstaller build
-- [x] macOS-style UI refresh (Spotlight input, HUD pill, rounded tooltips/toasts)
-- [x] CoordSpace image↔screen mapping (multi-monitor + downscale correct)
-- [x] Selected-text + browser-URL context capture
-- [x] Fuzzy element matching fallback
-- [x] Mid-session follow-up tasks
-- [x] Structured logging + config validation
-
-## What's Next
-- [ ] Chess domain module (OpenCV board detection + Stockfish)
-- [ ] Browser domain module (URL-aware prompting)
-- [ ] User preference learning from session history
-- [ ] Code signing for the packaged installer
+- **Image coordinates** — pixels in the downscaled JPEG the model sees.
+- **Screen coordinates** — real desktop pixels used by the OS, mss and pyautogui.
+- **CoordSpace** — `core/capture.py` object (`coord_space`) that converts between the two (`to_screen`, `to_image`).
+- **Element id (`eN`)** — short per-snapshot name the model uses for an element, e.g. `e12`.
+- **Ref** — agent-desktop's own handle for an element; maps to the `eN` in one snapshot.
+- **Snapshot** — the elements (role, name, state, bounds, ref) read from the accessibility tree at one moment.
+- **Provider** — source of snapshots and actions (`a11y/provider.py`): agent-desktop, else Windows UIA.
+- **Observer** — `executor/observer.py`; holds the provider and the current snapshot.
+- **Headless action** — performing an element action through accessibility patterns, without moving the mouse.
+- **Pointer fallback** — doing the action with the real mouse/keyboard when headless was provably not delivered.
+- **STALE_REF** — the UI changed so a ref no longer resolves; Wisp re-snapshots and retries once.
+- **Safe Mode** — confirm card before every `destructive` tool.
+- **Step** — one model call plus its tool calls; only tools that act on the UI count toward the step total.

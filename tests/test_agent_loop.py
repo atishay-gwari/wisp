@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import config
-from ai import agent, llm
+from ai import llm, loop, prompts
 from context.detector import ContextInfo
 
 
@@ -59,7 +59,7 @@ class Rec:
         return self.tool_result(n, a)
 
     def run(self, ctx, query="open it", cancelled=lambda: False, **kw):
-        return agent.run_agent(
+        return loop.run_agent(
             "B64IMG", query, ctx, 2048, 1152,
             on_tool_call=self.on_tool_call,
             on_status=self.statuses.append,
@@ -97,7 +97,7 @@ def test_first_call_messages(setup, ctx):
     client = setup([reply([tc("done", {"summary": "s"})])])
     Rec().run(ctx, query="make tea")
     msgs = client.calls[0]["messages"]
-    assert msgs[0] == {"role": "system", "content": agent.SYSTEM_PROMPT}
+    assert msgs[0] == {"role": "system", "content": prompts.SYSTEM_PROMPT}
     user = msgs[1]
     assert user["role"] == "user"
     kinds = [c["type"] for c in user["content"]]
@@ -113,7 +113,7 @@ def test_first_call_passes_tools_and_model(setup, ctx):
     Rec().run(ctx)
     kw = client.calls[0]
     assert kw["model"] == config.AI_MODEL
-    assert kw["tools"] is agent.TOOLS and kw["tool_choice"] == "auto"
+    assert kw["tools"] is llm.TOOLS and kw["tool_choice"] == "auto"
 
 
 def test_memory_prefix_and_selection_in_prompt(setup, ctx):

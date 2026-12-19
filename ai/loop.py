@@ -1,5 +1,5 @@
 # ai/loop.py — the agentic tool-use loop (run_agent).
-# Used by: ai/agent.py (re-export), used by executor/runner.py.
+# Used by: executor/runner.py.
 # Rule: never imports ui/ or executor/; it reaches them only through callbacks.
 
 import json

@@ -26,14 +26,15 @@ resume from the same place.
 
 ## Stack
 
-Python 3.11 · PySide6 (Qt overlay) · OpenRouter (Gemini tool-use) · mss
-(capture) · pywinauto (UI Automation) · pyautogui (input) · pynput (hotkey).
+Python 3.11 · PySide6 (Qt overlay) · OpenRouter (Gemini tool-use) · agent-desktop
+(accessibility tree, UIA fallback) · mss (capture) · pyautogui (input) · pynput (hotkey).
 
 ## Setup
 
 ```bash
 conda env create -f environment.yml      # or: pip install -r requirements.txt
 conda activate assistant-cursor
+npm i -g agent-desktop                    # accessibility backend (v1.4.1)
 cp .env.example .env                      # then add your OpenRouter key
 python main.py
 ```
@@ -56,7 +57,14 @@ OPENROUTER_API_KEY=sk-or-...
 
 Working end-to-end on desktop apps (UI Automation + OS-level clicking).
 Browser/web tasks are the next major workstream — they need a DOM-level driver
-rather than screenshot clicking. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+rather than screenshot clicking. See [ARCHITECTURE.md](ARCHITECTURE.md) and
+[docs/MAP.md](docs/MAP.md) for details.
+
+## Tests
+
+```bash
+python -m pytest        # offline; no network, no real input
+```
 
 ## Caveats
 

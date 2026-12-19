@@ -37,7 +37,7 @@ from ui.cursor         import AssistantCursor
 from ui.loading        import LoadingSpinner
 from core.session_logger import log_session
 from context.detector    import detect as detect_context
-from executor.agent_runner import AgentRunner
+from executor.runner import AgentRunner
 
 
 # ---------------------------------------------------------------------------

@@ -4,8 +4,8 @@ import pytest
 
 import config
 from ui.confirm_dialog import DESTRUCTIVE
-from executor import agent_runner, runner as runner_mod
-from executor.agent_runner import AgentRunner
+from executor import runner as runner_mod
+from executor.runner import AgentRunner
 
 ELEMENT_TOOLS = ["click_element", "double_click_element", "right_click_element",
                  "toggle_element", "type_into", "set_value", "select_option"]
@@ -125,9 +125,9 @@ def test_destructive_includes_element_tools():
 
 def test_labels_and_tts_cover_element_tools():
     for n in ELEMENT_TOOLS + ["find_elements", "refresh_elements"]:
-        assert n in agent_runner._TOOL_LABELS
+        assert n in runner_mod._TOOL_LABELS
     for n in ELEMENT_TOOLS:
-        assert agent_runner._TTS_TEMPLATES[n]({"reason": "r", "text": "t"})
+        assert runner_mod._TTS_TEMPLATES[n]({"reason": "r", "text": "t"})
 
 
 def test_element_tool_without_observer(runner):

@@ -7,10 +7,10 @@ from unittest.mock import MagicMock
 import pytest
 
 import config
-from ai import agent
+from ai import coords, llm
 from ui.confirm_dialog import DESTRUCTIVE
-from executor import agent_runner, runner as runner_mod
-from executor.agent_runner import AgentRunner
+from executor import runner as runner_mod
+from executor.runner import AgentRunner
 
 EXPECTED = json.loads(Path(__file__).with_name("tool_registry_expected.json").read_text("utf-8"))
 
@@ -31,7 +31,7 @@ ELEMENT_HASH = ("4cbb703de5594955b9700813d3a5b175f20fb73b2555de76b9ea8d7aed87752
 
 
 def _legacy():
-    return agent.TOOLS
+    return llm.TOOLS
 
 
 def _element():
@@ -54,7 +54,7 @@ def test_legacy_schemas_unchanged():
 
 
 def test_element_mode_schemas_unchanged():
-    old_style = agent.ELEMENT_TOOLS + [t for t in agent.TOOLS
+    old_style = llm.ELEMENT_TOOLS + [t for t in llm.TOOLS
                                        if t["function"]["name"] != "get_ui_controls"]
     assert _names(old_style) == ELEMENT_NAMES
     assert _digest(old_style) == ELEMENT_HASH
@@ -64,8 +64,8 @@ def test_element_mode_schemas_unchanged():
 @pytest.mark.parametrize("name", ALL_NAMES + ["bogus"])
 def test_label_voice_detail_unchanged(name):
     exp = EXPECTED["tools"][name]
-    assert agent_runner._TOOL_LABELS.get(name) == exp["label"]
-    voice = agent_runner._TTS_TEMPLATES.get(name)
+    assert runner_mod._TOOL_LABELS.get(name) == exp["label"]
+    voice = runner_mod._TTS_TEMPLATES.get(name)
     got = [voice(s) if voice else None for s in EXPECTED["samples"]]
     assert got == exp["voice"]
     assert [AgentRunner._tool_detail(name, s) for s in EXPECTED["samples"]] == exp["detail"]
@@ -145,7 +145,7 @@ def test_unknown_tool_counts_as_step(monkeypatch):
 
 
 def test_normalize_coords_keys():
-    assert agent._COORD_KEYS == ("x", "y", "x1", "y1", "x2", "y2")
+    assert coords._COORD_KEYS == ("x", "y", "x1", "y1", "x2", "y2")
 
 
 def test_behaviour_table_covers_every_tool():
@@ -174,7 +174,7 @@ def test_element_tools_have_action_and_animate():
 
 def test_registry_matches_runner_dispatch_names():
     from ai import tools
-    assert set(tools.REGISTRY) == set(ALL_NAMES) == set(agent_runner._TOOL_LABELS)
+    assert set(tools.REGISTRY) == set(ALL_NAMES) == set(runner_mod._TOOL_LABELS)
 
 
 def test_aliases_built_from_registry():
@@ -182,4 +182,4 @@ def test_aliases_built_from_registry():
     from executor.observer import ELEMENT_ACTIONS
     assert DESTRUCTIVE == tools.destructive_names()
     assert ELEMENT_ACTIONS == tools.element_actions()
-    assert agent.TOOLS == tools.schemas("legacy")
+    assert llm.TOOLS == tools.schemas("legacy")

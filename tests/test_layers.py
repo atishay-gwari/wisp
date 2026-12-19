@@ -107,8 +107,8 @@ def test_rule2_ai_tools_is_stdlib_only():
 
 
 def test_rule3_lower_layers_never_import_upper_layers():
-    rule = "core/, context/, tools/, a11y/ must not import ui/, executor/, ai.loop, ai.agent or main"
-    bad = lambda m: _top(m) in ("ui", "executor", "main") or _is_or_under(m, "ai.loop", "ai.agent")
+    rule = "core/, context/, tools/, a11y/ must not import ui/, executor/, ai.loop or main"
+    bad = lambda m: _top(m) in ("ui", "executor", "main") or _is_or_under(m, "ai.loop")
     _assert_clean(_violations(rule, _in("core", "context", "tools", "a11y"), bad))
 
 
