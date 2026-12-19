@@ -38,8 +38,11 @@ import glob
 import json
 import logging
 import os
+import platform
 import shutil
+import sys
 import subprocess
+import tempfile
 import threading
 import time
 from typing import Any, Callable, Iterator, Optional, Protocol
@@ -49,8 +52,6 @@ import config
 log = logging.getLogger("assistant-cursor")
 
 ABI_MAJOR = 7
-DEFAULT_EXE = ("C:/Users/atish/AppData/Roaming/npm/node_modules/agent-desktop/bin/"
-               "agent-desktop-win32-x64.exe")
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # action name -> AdActionKind (FFI) / MCP tool + name of the text argument
@@ -173,6 +174,8 @@ class FfiClient:
             if not path or not os.path.exists(path):
                 raise A11yError("LIB_NOT_FOUND", "agent_desktop_ffi.dll not found "
                                 "(set config.AGENT_DESKTOP_LIB)")
+            os.environ["AGENT_DESKTOP_HOME"] = _agent_env()["AGENT_DESKTOP_HOME"]
+            wipe_snapshots()
             lib = ctypes.CDLL(path)
         self._lib = lib
         self._lock = threading.Lock()
@@ -302,26 +305,69 @@ class FfiClient:
             if self._adapter:
                 self._lib.ad_adapter_destroy(self._adapter)
                 self._adapter = None
+        if os.environ.get("AGENT_DESKTOP_HOME") == state_dir():
+            wipe_snapshots()
 
 
 # -----------------------------------------------------------------------
 # MCP transport
 # -----------------------------------------------------------------------
 
+def _npm_exe_candidates() -> list:
+    """Where `npm i -g agent-desktop` puts the native Windows binary."""
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return []
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    return [os.path.join(appdata, "npm", "node_modules", "agent-desktop", "bin",
+                         f"agent-desktop-win32-{arch}.exe")]
+
+
 def find_exe() -> Optional[str]:
+    """config.AGENT_DESKTOP_EXE -> npm global install (Windows) -> PATH."""
     configured = getattr(config, "AGENT_DESKTOP_EXE", None)
     if configured:
         return configured
-    if os.path.exists(DEFAULT_EXE):
-        return DEFAULT_EXE
-    return shutil.which("agent-desktop-win32-x64") or shutil.which("agent-desktop")
+    if sys.platform == "win32":
+        for path in _npm_exe_candidates():
+            if os.path.exists(path):
+                return path
+    return shutil.which("agent-desktop")
+
+
+def state_dir() -> str:
+    """Private agent-desktop home. Its snapshots/ hold refmaps WITH element values, so we
+    keep them out of ~/.agent-desktop and wipe them on client start and close."""
+    configured = getattr(config, "A11Y_STATE_DIR", None)
+    return os.path.abspath(configured or os.path.join(tempfile.gettempdir(), "wisp-a11y"))
+
+
+def wipe_snapshots(base: Optional[str] = None) -> bool:
+    """Delete <base>/snapshots only.  Refuses an empty/root/too-shallow base path."""
+    base = os.path.abspath(base or state_dir())
+    parent = os.path.dirname(base)
+    if not base or parent == base or os.path.dirname(parent) == parent \
+            or base == os.path.abspath(os.path.expanduser("~")):
+        log.warning("refusing to wipe a11y state under unsafe path %r", base)
+        return False
+    target = os.path.join(base, "snapshots")
+    if os.path.commonpath([base, target]) != base or not os.path.isdir(target):
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return True
+
+
+def _agent_env() -> dict:
+    base = state_dir()
+    os.makedirs(base, exist_ok=True)
+    return {**os.environ, "AGENT_DESKTOP_HOME": base}
 
 
 def _spawn(argv: list) -> subprocess.Popen:
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                            bufsize=1, creationflags=flags)
+                            bufsize=1, creationflags=flags, env=_agent_env())
 
 
 class McpClient:
@@ -344,6 +390,7 @@ class McpClient:
         argv.append("mcp")
         if headed:
             argv.append("--headed")
+        wipe_snapshots()
         self._proc = (popen or _spawn)(argv)
         self._reader = threading.Thread(target=self._read_loop, name="a11y-mcp-reader",
                                         daemon=True)
@@ -480,6 +527,7 @@ class McpClient:
         for slot in list(self._pending.values()):
             slot.setdefault("msg", None)
             slot["event"].set()
+        wipe_snapshots()
 
 
 # -----------------------------------------------------------------------

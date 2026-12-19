@@ -370,4 +370,85 @@ def test_make_client_modes(monkeypatch):
 def test_config_defaults():
     assert config.A11Y_TRANSPORT == "auto"
     assert config.AGENT_DESKTOP_LIB is None and config.AGENT_DESKTOP_EXE is None
-    assert not hasattr(config, "A11Y_BACKEND")
+    assert config.A11Y_BACKEND == "agent_desktop"
+
+
+def test_find_exe_resolution_order(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "AGENT_DESKTOP_EXE", "C:/custom/ad.exe")
+    assert c.find_exe() == "C:/custom/ad.exe"
+    monkeypatch.setattr(config, "AGENT_DESKTOP_EXE", None)
+    monkeypatch.setattr(c.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr(c.platform, "machine", lambda: "AMD64")
+    exe = tmp_path / "npm" / "node_modules" / "agent-desktop" / "bin" / "agent-desktop-win32-x64.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    assert c.find_exe() == str(exe)
+    # arm64 machine looks for the arm64 binary, which is missing -> PATH lookup
+    monkeypatch.setattr(c.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(c.shutil, "which", lambda n: "/usr/bin/agent-desktop")
+    assert c.find_exe() == "/usr/bin/agent-desktop"
+    monkeypatch.setattr(c.sys, "platform", "darwin")
+    monkeypatch.setattr(c.shutil, "which", lambda n: None)
+    assert c.find_exe() is None
+    assert not hasattr(c, "DEFAULT_EXE")
+
+
+# ---------------------------------------------------------------- state dir
+
+def test_state_dir_default_and_configured(monkeypatch, tmp_path):
+    import tempfile, os
+    monkeypatch.setattr(config, "A11Y_STATE_DIR", None)
+    assert c.state_dir() == os.path.abspath(os.path.join(tempfile.gettempdir(), "wisp-a11y"))
+    monkeypatch.setattr(config, "A11Y_STATE_DIR", str(tmp_path / "s"))
+    assert c.state_dir() == str(tmp_path / "s")
+
+
+def test_wipe_snapshots_only_removes_snapshots_dir(tmp_path):
+    base = tmp_path / "a" / "state"
+    (base / "snapshots" / "x").mkdir(parents=True)
+    (base / "snapshots" / "x" / "refmap.json").write_text("{}")
+    (base / "keep.txt").write_text("k")
+    assert c.wipe_snapshots(str(base)) is True
+    assert not (base / "snapshots").exists() and (base / "keep.txt").exists()
+    assert c.wipe_snapshots(str(base)) is False          # nothing left to remove
+
+
+def test_wipe_snapshots_refuses_unsafe_paths(monkeypatch, tmp_path):
+    import os
+    monkeypatch.setattr(c.shutil, "rmtree", lambda *a, **k: pytest.fail("must not delete"))
+    root = os.path.abspath(os.sep)
+    assert c.wipe_snapshots(root) is False
+    assert c.wipe_snapshots(os.path.join(root, "top")) is False
+    assert c.wipe_snapshots(os.path.expanduser("~")) is False
+
+
+def test_mcp_wipes_on_start_and_close_and_sets_env(monkeypatch, tmp_path):
+    base = tmp_path / "a" / "state"
+    snaps = base / "snapshots"
+    snaps.mkdir(parents=True)
+    (snaps / "old.json").write_text("secret")
+    monkeypatch.setattr(config, "A11Y_STATE_DIR", str(base))
+    p = FakeProc()
+    cl = _mk(p)
+    assert not snaps.exists()                  # wiped on start
+    snaps.mkdir()
+    (snaps / "new.json").write_text("secret")
+    cl.close()
+    assert not snaps.exists()                  # wiped on close
+    assert c._agent_env()["AGENT_DESKTOP_HOME"] == str(base)
+
+
+def test_ffi_sets_env_and_wipes(monkeypatch, tmp_path):
+    base = tmp_path / "a" / "state"
+    monkeypatch.setattr(config, "A11Y_STATE_DIR", str(base))
+    monkeypatch.setattr(c, "find_ffi_lib", lambda: __file__)
+    monkeypatch.delenv("AGENT_DESKTOP_HOME", raising=False)
+    lib = FakeLib()
+    monkeypatch.setattr(c.ctypes, "CDLL", lambda path: lib)
+    cl = FfiClient()
+    assert c.os.environ["AGENT_DESKTOP_HOME"] == str(base)
+    (base / "snapshots").mkdir(parents=True, exist_ok=True)
+    cl.close()
+    assert not (base / "snapshots").exists()
+    monkeypatch.delenv("AGENT_DESKTOP_HOME", raising=False)

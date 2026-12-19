@@ -1,0 +1,254 @@
+# a11y/tree.py — normalised accessibility snapshot + the compact text the model reads
+#
+# Both backends (agent-desktop MCP, Windows UIA fallback) are converted into the same
+# Snapshot of Elements.  The model sees only short ids ("e12"); refs and bounds stay
+# on the Python side.  Bounds are SCREEN pixels (never image coordinates).
+
+from __future__ import annotations
+
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Iterable, List, Optional, Tuple
+
+import config
+from a11y.client import iter_refs
+
+# States that mean "not on screen right now" -> element is dropped.
+HIDDEN_STATES = {"offscreen", "hidden", "invisible"}
+
+# States worth showing the model, in display order (anything else is omitted).
+SHOWN_STATES = ("checked", "unchecked", "on", "off", "selected", "expanded", "collapsed",
+                "disabled", "focused", "readonly", "pressed", "indeterminate")
+
+# Never let the model (or logs) see the contents of these fields.
+SECRET_STATES = {"protected", "password", "secure"}
+
+
+def _is_secret(role: str, name: str, states: List[str]) -> bool:
+    return ("password" in role or bool(SECRET_STATES.intersection(states))
+            or (role in ("textfield", "searchfield") and "password" in name.lower()))
+
+
+# Roles that make up long lists (files, tree rows...).  Trimmed first when over the limit.
+LIST_ROLES = {"option", "listitem", "treeitem", "row", "cell"}
+
+# Unnamed elements of these roles carry no information for the model -> not shown.
+_CONTAINER_ROLES = {"group", "outline", "pane", "generic", "window", "toolbar", "tablist",
+                    "listbox", "list", "tree", "table", "menu", "menubar", "separator"}
+
+_VALUE_ROLES = {"textfield", "combobox", "searchfield", "slider", "spinner"}
+
+# agent-desktop only emits "checked" when set; an absent flag on these roles means OFF.
+_TOGGLE_ROLES = {"switch", "checkbox", "radiobutton", "radio", "togglebutton", "menuitemcheckbox"}
+
+_UIA_ROLE = {"Edit": "textfield", "Document": "textfield", "CheckBox": "checkbox",
+             "ListItem": "listitem", "TreeItem": "treeitem", "MenuItem": "menuitem",
+             "TabItem": "tab", "Hyperlink": "link", "ComboBox": "combobox",
+             "RadioButton": "radio"}
+
+NAME_MAX = 80
+VALUE_MAX = 40
+
+
+@dataclass
+class Element:
+    id: str
+    ref: Optional[str]
+    role: str
+    name: str
+    value: Optional[str]
+    states: List[str]
+    bounds: Tuple[int, int, int, int]      # x, y, w, h  (screen px)
+    index: int
+
+    def center(self) -> Tuple[int, int]:
+        x, y, w, h = self.bounds
+        return int(round(x + w / 2)), int(round(y + h / 2))
+
+    def label(self) -> str:
+        """Short description used in results: e12 switch "Night light"."""
+        return f'{self.id} {self.role} "{_clean(self.name, NAME_MAX)}"'
+
+
+@dataclass
+class Snapshot:
+    elements: List[Element] = field(default_factory=list)
+    app: str = ""
+    title: str = ""
+    complete: bool = True
+    source: str = "agent-desktop"          # "agent-desktop" | "uia"
+    snapshot_id: Optional[str] = None
+    taken_at: float = field(default_factory=time.time)
+
+    def get(self, element_id: str) -> Optional[Element]:
+        key = (element_id or "").strip().lower()
+        for el in self.elements:
+            if el.id == key:
+                return el
+        return None
+
+    def find(self, text: str) -> List[Element]:
+        """Case-insensitive substring match: name matches first, then value matches."""
+        needle = (text or "").strip().lower()
+        if not needle:
+            return []
+        by_name = [e for e in self.elements if needle in (e.name or "").lower()]
+        seen = {e.id for e in by_name}
+        by_value = [e for e in self.elements
+                    if e.id not in seen and needle in (e.value or "").lower()]
+        return by_name + by_value
+
+
+# -----------------------------------------------------------------------
+# Builders
+# -----------------------------------------------------------------------
+
+def _build(raw: Iterable[dict], app: str, title: str, complete: bool, source: str,
+           snapshot_id: Optional[str]) -> Snapshot:
+    """raw: dicts {ref, role, name, value, bounds(x,y,w,h tuple|None), states}."""
+    elements: List[Element] = []
+    seen = set()
+    for r in raw:
+        b = r.get("bounds")
+        if not b:
+            continue
+        x, y, w, h = b
+        if w <= 0 or h <= 0:
+            continue
+        states = [str(s).lower() for s in (r.get("states") or [])]
+        if HIDDEN_STATES.intersection(states):
+            continue
+        role = (r.get("role") or "").lower()
+        name = (r.get("name") or "").strip()
+        key = (role, name, (x, y, w, h))
+        if key in seen:
+            continue
+        seen.add(key)
+        value = r.get("value")
+        if _is_secret(role, name, states):
+            value = None
+        value = value if isinstance(value, str) else (None if value is None else str(value))
+        idx = len(elements)
+        elements.append(Element(id=f"e{idx + 1}", ref=r.get("ref"), role=role, name=name,
+                                value=value, states=states,
+                                bounds=(int(x), int(y), int(w), int(h)), index=idx))
+    return Snapshot(elements=elements, app=app or "", title=title or "", complete=complete,
+                    source=source, snapshot_id=snapshot_id)
+
+
+def from_agent_desktop(data: dict) -> Snapshot:
+    raw = []
+    for row in iter_refs(data):
+        b = row.get("bounds")
+        bounds = None
+        if isinstance(b, dict):
+            try:
+                bounds = (round(b["x"]), round(b["y"]), round(b["width"]), round(b["height"]))
+            except (KeyError, TypeError):
+                bounds = None
+        states = [str(x).lower() for x in row.get("states") or []]
+        if row.get("role", "").lower() in _TOGGLE_ROLES:
+            on = "checked" in states
+            if row["role"].lower() == "switch":
+                states = [x for x in states if x != "checked"] + ["on" if on else "off"]
+            elif not on and "unchecked" not in states:
+                states.append("unchecked")
+        raw.append({**row, "bounds": bounds, "states": states})
+    window = data.get("window")
+    title = ""
+    if isinstance(window, dict):
+        title = window.get("title") or window.get("name") or ""
+    elif isinstance(window, str):
+        title = window
+    app = data.get("app")
+    if isinstance(app, dict):
+        app = app.get("name") or ""
+    return _build(raw, app or "", title, bool(data.get("complete", True)), "agent-desktop",
+                  data.get("snapshot_id"))
+
+
+def from_uia_rows(rows: Iterable[dict], app: str = "", title: str = "") -> Snapshot:
+    raw = []
+    for r in rows:
+        if r.get("offscreen"):
+            continue
+        t = r.get("type", "")
+        raw.append({
+            "ref": None,
+            "role": _UIA_ROLE.get(t, t.lower()),
+            "name": r.get("name", ""),
+            "value": r.get("value") or None,
+            "bounds": (r["left"], r["top"], r["right"] - r["left"], r["bottom"] - r["top"]),
+            "states": [],
+        })
+    return _build(raw, app, title, True, "uia", None)
+
+
+# -----------------------------------------------------------------------
+# Text for the model
+# -----------------------------------------------------------------------
+
+def _clean(text: str, limit: int) -> str:
+    text = "".join(" " if unicodedata.category(ch) == "Cc" else ch for ch in (text or "")
+                   if unicodedata.category(ch) not in ("Co", "Cf"))
+    text = " ".join(text.split()).replace('"', "'")
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _shown(el: Element) -> bool:
+    if el.name:
+        return True
+    if el.role in _CONTAINER_ROLES:
+        return bool(el.value)
+    return True      # unnamed text fields, buttons... stay targetable
+
+
+def _row(el: Element) -> str:
+    parts = [el.id, el.role or "element", f'"{_clean(el.name, NAME_MAX)}"']
+    states = [s for s in SHOWN_STATES if s in el.states]
+    if states:
+        parts.append("[" + ", ".join(states) + "]")
+    if el.value and (el.role in _VALUE_ROLES or not el.name):
+        parts.append(f'value="{_clean(el.value, VALUE_MAX)}"')
+    return " ".join(parts)
+
+
+def _listy_ids(visible: List[Element]) -> set:
+    """Ids of list-like elements.  Besides LIST_ROLES this includes the per-row rename
+    editors Explorer exposes (one textfield inside every file option) unless focused."""
+    rows = [e for e in visible if e.role in LIST_ROLES]
+    ids = {e.id for e in rows}
+    boxes = [e.bounds for e in rows]
+    for e in visible:
+        if e.role != "textfield" or "focused" in e.states:
+            continue
+        cx, cy = e.center()
+        if any(x <= cx <= x + w and y <= cy <= y + h for x, y, w, h in boxes):
+            ids.add(e.id)
+    return ids
+
+
+def to_rows(snapshot: Snapshot, limit: Optional[int] = None) -> str:
+    limit = config.A11Y_MAX_ROWS if limit is None else limit
+    visible = [e for e in snapshot.elements if _shown(e)]
+    total = len(visible)
+    listy_ids = _listy_ids(visible)
+    other = [e for e in visible if e.id not in listy_ids]
+    listy = [e for e in visible if e.id in listy_ids]
+    keep = {e.id for e in other}
+    room = max(0, limit - len(other))
+    keep.update(e.id for e in listy[:room])
+    chosen = [e for e in visible if e.id in keep]
+    hidden = total - len(chosen)
+
+    head = f"Window: {snapshot.app or 'unknown'} — {snapshot.title or 'untitled'} ({total} elements"
+    if hidden:
+        head += f", showing {len(chosen)}"
+    head += ")"
+    if not snapshot.complete:
+        head += " [partial: page is larger than what was read]"
+    lines = [head] + [_row(e) for e in chosen]
+    if hidden:
+        lines.append(f"(+{hidden} more list items not shown — use find_element(text) to locate one)")
+    return "\n".join(lines)
