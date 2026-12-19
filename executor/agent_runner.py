@@ -27,49 +27,10 @@ except ImportError:      # pywin32/pywinauto absent (non-Windows)
     _no_uia = lambda *a, **k: {"ok": False, "error": "UIA is unavailable on this platform"}
     t_uia = types.SimpleNamespace(find_element=_no_uia, get_ui_controls=_no_uia)
 import tools.actions     as t_actions
+from ai import tools as registry
 
-_TOOL_LABELS = {
-    "screenshot":      "📷  Checking screen…",
-    "find_element":    "🔍  Finding element…",
-    "get_ui_controls": "🗂  Reading UI controls…",
-    "click":           "👆  Clicking…",
-    "double_click":    "👆  Double-clicking…",
-    "right_click":     "👆  Right-clicking…",
-    "type_text":       "⌨  Typing…",
-    "press_keys":      "⌨  Pressing keys…",
-    "scroll":          "↕  Scrolling…",
-    "hover":           "→  Moving to…",
-    "drag":            "↔  Dragging…",
-    "click_element":        "👆  Clicking…",
-    "double_click_element": "👆  Double-clicking…",
-    "right_click_element":  "👆  Right-clicking…",
-    "toggle_element":       "🔘  Toggling…",
-    "type_into":            "⌨  Typing…",
-    "set_value":            "⌨  Setting value…",
-    "select_option":        "☰  Selecting…",
-    "find_elements":        "🔍  Finding elements…",
-    "refresh_elements":     "🗂  Reading elements…",
-    "done":            "✓  Done",
-}
-
-# Human-friendly TTS descriptions
-_TTS_TEMPLATES = {
-    "click":        lambda a: f"Clicking {a.get('reason', 'target')}",
-    "double_click": lambda a: f"Double-clicking {a.get('reason', 'target')}",
-    "right_click":  lambda a: f"Right-clicking {a.get('reason', 'target')}",
-    "type_text":    lambda a: f"Typing: {a.get('text','')[:40]}",
-    "press_keys":   lambda a: f"Pressing {a.get('keys','')}",
-    "scroll":       lambda a: f"Scrolling {a.get('direction','down')}",
-    "drag":         lambda a: f"Dragging element",
-    "click_element":        lambda a: f"Clicking {a.get('reason', 'target')}",
-    "double_click_element": lambda a: f"Double-clicking {a.get('reason', 'target')}",
-    "right_click_element":  lambda a: f"Right-clicking {a.get('reason', 'target')}",
-    "toggle_element":       lambda a: f"Toggling {a.get('reason', 'target')}",
-    "type_into":            lambda a: f"Typing: {a.get('text','')[:40]}",
-    "set_value":            lambda a: f"Setting value: {a.get('text','')[:40]}",
-    "select_option":        lambda a: f"Selecting {a.get('text','')[:40]}",
-    "done":         lambda a: f"Done. {a.get('summary','')}",
-}
+_TOOL_LABELS = registry.labels()
+_TTS_TEMPLATES = registry.voice_templates()
 
 
 class AgentRunner:
@@ -163,11 +124,10 @@ class AgentRunner:
 
     def _handle_tool(self, name: str, args: dict, log) -> dict:
         x, y = self._sw / 2, self._sh / 2
+        tool = registry.get(name)
 
-        if name in ("click", "double_click", "right_click", "hover", "scroll"):
-            x, y = float(args.get("x", x)), float(args.get("y", y))
-        elif name == "drag":
-            x, y = float(args.get("x1", x)), float(args.get("y1", y))
+        if tool and tool.coords:
+            x, y = float(args.get(tool.coords[0], x)), float(args.get(tool.coords[1], y))
 
         label  = _TOOL_LABELS.get(name, name)
         detail = self._tool_detail(name, args)
@@ -209,8 +169,7 @@ class AgentRunner:
             tts.speak(tmpl(args))
 
         # ---- Cursor animation + tooltip ----
-        if name in ("click", "double_click", "right_click", "hover", "scroll", "drag") \
-                or is_element:
+        if tool and tool.animates:
             self._spinner.hide()
             done_ev = threading.Event()
             if not self._cursor._visible:
@@ -220,9 +179,7 @@ class AgentRunner:
             done_ev.wait(timeout=2.0)
             self._show_tooltip(x, y, label, detail)
             time.sleep(getattr(config, "CLICK_SETTLE_SEC", 0.35))
-            if name in ("click", "double_click", "right_click", "click_element",
-                        "double_click_element", "right_click_element", "toggle_element",
-                        "select_option"):
+            if tool.burst:
                 self._cursor.burst()
 
         elif name == "done":
@@ -232,7 +189,7 @@ class AgentRunner:
             time.sleep(getattr(config, "DONE_DWELL_SEC", 2.5))
             return {"ok": True}
 
-        elif name in ("type_text", "press_keys"):
+        elif tool and tool.keyboard:
             # Keyboard actions have no coordinate — keep the guide cursor
             # where it is and show a tooltip beside it explaining the step.
             self._spinner.hide()
@@ -251,8 +208,7 @@ class AgentRunner:
         if name == "screenshot" and result.get("ok") and result.get("b64"):
             self._last_screenshot_b64 = result["b64"]
 
-        if name not in ("screenshot", "get_ui_controls", "find_element", "done",
-                        "find_elements", "refresh_elements"):
+        if registry.counts_as_step(name):
             self._steps += 1
 
         return result
@@ -268,12 +224,9 @@ class AgentRunner:
             )
         if name == "get_ui_controls":
             return t_uia.get_ui_controls(filter_text=args.get("filter", ""))
-        if name in ("click", "double_click", "right_click", "hover", "scroll"):
-            missing = _missing(args, "x", "y")
-            if missing:
-                return missing
-        elif name == "drag":
-            missing = _missing(args, "x1", "y1", "x2", "y2")
+        tool = registry.get(name)
+        if tool and tool.coords:
+            missing = _missing(args, *tool.coords)
             if missing:
                 return missing
         if name == "click":
@@ -432,29 +385,7 @@ class AgentRunner:
 
     @staticmethod
     def _tool_detail(name: str, args: dict) -> str:
-        if name in ("click", "double_click", "right_click"):
-            return args.get("reason", f"({int(args.get('x',0))}, {int(args.get('y',0))})")
-        if name in ("find_element", "find_elements"):
-            return f"'{args.get('text', '')}'"
-        if name in ("click_element", "double_click_element", "right_click_element",
-                    "toggle_element"):
-            return args.get("reason") or str(args.get("id", ""))
-        if name in ("type_into", "set_value", "select_option"):
-            t = args.get("text", "")
-            return f'{args.get("id", "")}: "{t[:40]}{"…" if len(t)>40 else ""}"'
-        if name == "type_text":
-            t = args.get("text", "")
-            return f'"{t[:40]}{"…" if len(t)>40 else ""}"'
-        if name == "press_keys":
-            return args.get("keys", "")
-        if name == "scroll":
-            return f"{args.get('direction','down')} at ({int(args.get('x',0))},{int(args.get('y',0))})"
-        if name == "drag":
-            return (f"({int(args.get('x1',0))},{int(args.get('y1',0))}) → "
-                    f"({int(args.get('x2',0))},{int(args.get('y2',0))})")
-        if name == "done":
-            return args.get("summary", "")
-        return ""
+        return registry.describe(name, args)
 
 
 def _missing(args: dict, *keys: str) -> Optional[dict]:

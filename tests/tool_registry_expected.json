@@ -1,0 +1,360 @@
+{
+ "samples": [
+  {},
+  {
+   "x": 5.0,
+   "y": 6.5,
+   "reason": "Save btn",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "keys": "ctrl+s",
+   "direction": "up",
+   "id": "e3",
+   "summary": "ok",
+   "x1": 1,
+   "y1": 2,
+   "x2": 3,
+   "y2": 4,
+   "filter": "f"
+  },
+  {
+   "x": 1,
+   "y": 2
+  },
+  {
+   "text": "hi",
+   "id": "e1"
+  }
+ ],
+ "tools": {
+  "screenshot": {
+   "label": "📷  Checking screen…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "find_element": {
+   "label": "🔍  Finding element…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "''",
+    "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+    "''",
+    "'hi'"
+   ]
+  },
+  "get_ui_controls": {
+   "label": "🗂  Reading UI controls…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "click": {
+   "label": "👆  Clicking…",
+   "voice": [
+    "Clicking target",
+    "Clicking Save btn",
+    "Clicking target",
+    "Clicking target"
+   ],
+   "detail": [
+    "(0, 0)",
+    "Save btn",
+    "(1, 2)",
+    "(0, 0)"
+   ]
+  },
+  "double_click": {
+   "label": "👆  Double-clicking…",
+   "voice": [
+    "Double-clicking target",
+    "Double-clicking Save btn",
+    "Double-clicking target",
+    "Double-clicking target"
+   ],
+   "detail": [
+    "(0, 0)",
+    "Save btn",
+    "(1, 2)",
+    "(0, 0)"
+   ]
+  },
+  "right_click": {
+   "label": "👆  Right-clicking…",
+   "voice": [
+    "Right-clicking target",
+    "Right-clicking Save btn",
+    "Right-clicking target",
+    "Right-clicking target"
+   ],
+   "detail": [
+    "(0, 0)",
+    "Save btn",
+    "(1, 2)",
+    "(0, 0)"
+   ]
+  },
+  "type_text": {
+   "label": "⌨  Typing…",
+   "voice": [
+    "Typing: ",
+    "Typing: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Typing: ",
+    "Typing: hi"
+   ],
+   "detail": [
+    "\"\"",
+    "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\"",
+    "\"\"",
+    "\"hi\""
+   ]
+  },
+  "press_keys": {
+   "label": "⌨  Pressing keys…",
+   "voice": [
+    "Pressing ",
+    "Pressing ctrl+s",
+    "Pressing ",
+    "Pressing "
+   ],
+   "detail": [
+    "",
+    "ctrl+s",
+    "",
+    ""
+   ]
+  },
+  "scroll": {
+   "label": "↕  Scrolling…",
+   "voice": [
+    "Scrolling down",
+    "Scrolling up",
+    "Scrolling down",
+    "Scrolling down"
+   ],
+   "detail": [
+    "down at (0,0)",
+    "up at (5,6)",
+    "down at (1,2)",
+    "down at (0,0)"
+   ]
+  },
+  "hover": {
+   "label": "→  Moving to…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "drag": {
+   "label": "↔  Dragging…",
+   "voice": [
+    "Dragging element",
+    "Dragging element",
+    "Dragging element",
+    "Dragging element"
+   ],
+   "detail": [
+    "(0,0) → (0,0)",
+    "(1,2) → (3,4)",
+    "(0,0) → (0,0)",
+    "(0,0) → (0,0)"
+   ]
+  },
+  "click_element": {
+   "label": "👆  Clicking…",
+   "voice": [
+    "Clicking target",
+    "Clicking Save btn",
+    "Clicking target",
+    "Clicking target"
+   ],
+   "detail": [
+    "",
+    "Save btn",
+    "",
+    "e1"
+   ]
+  },
+  "double_click_element": {
+   "label": "👆  Double-clicking…",
+   "voice": [
+    "Double-clicking target",
+    "Double-clicking Save btn",
+    "Double-clicking target",
+    "Double-clicking target"
+   ],
+   "detail": [
+    "",
+    "Save btn",
+    "",
+    "e1"
+   ]
+  },
+  "right_click_element": {
+   "label": "👆  Right-clicking…",
+   "voice": [
+    "Right-clicking target",
+    "Right-clicking Save btn",
+    "Right-clicking target",
+    "Right-clicking target"
+   ],
+   "detail": [
+    "",
+    "Save btn",
+    "",
+    "e1"
+   ]
+  },
+  "toggle_element": {
+   "label": "🔘  Toggling…",
+   "voice": [
+    "Toggling target",
+    "Toggling Save btn",
+    "Toggling target",
+    "Toggling target"
+   ],
+   "detail": [
+    "",
+    "Save btn",
+    "",
+    "e1"
+   ]
+  },
+  "type_into": {
+   "label": "⌨  Typing…",
+   "voice": [
+    "Typing: ",
+    "Typing: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Typing: ",
+    "Typing: hi"
+   ],
+   "detail": [
+    ": \"\"",
+    "e3: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\"",
+    ": \"\"",
+    "e1: \"hi\""
+   ]
+  },
+  "set_value": {
+   "label": "⌨  Setting value…",
+   "voice": [
+    "Setting value: ",
+    "Setting value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Setting value: ",
+    "Setting value: hi"
+   ],
+   "detail": [
+    ": \"\"",
+    "e3: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\"",
+    ": \"\"",
+    "e1: \"hi\""
+   ]
+  },
+  "select_option": {
+   "label": "☰  Selecting…",
+   "voice": [
+    "Selecting ",
+    "Selecting aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Selecting ",
+    "Selecting hi"
+   ],
+   "detail": [
+    ": \"\"",
+    "e3: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\"",
+    ": \"\"",
+    "e1: \"hi\""
+   ]
+  },
+  "find_elements": {
+   "label": "🔍  Finding elements…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "''",
+    "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+    "''",
+    "'hi'"
+   ]
+  },
+  "refresh_elements": {
+   "label": "🗂  Reading elements…",
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "done": {
+   "label": "✓  Done",
+   "voice": [
+    "Done. ",
+    "Done. ok",
+    "Done. ",
+    "Done. "
+   ],
+   "detail": [
+    "",
+    "ok",
+    "",
+    ""
+   ]
+  },
+  "bogus": {
+   "label": null,
+   "voice": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "detail": [
+    "",
+    "",
+    "",
+    ""
+   ]
+  }
+ }
+}

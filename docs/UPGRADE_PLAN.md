@@ -134,6 +134,16 @@ bench/                 timing harness (live, Phase 7)
 - [x] 4.5 Tests: no `windll`/`win32` outside `wisp_platform/windows.py`; Protocol conformance; KeyWatcher (329 passing)
 - [x] Tag `phase-4-done`, push
 
+### Phase 4.5: Readability refactor (no behaviour change)
+Rules: move code first and improve it in a separate commit; old import paths keep working until the last step; `git mv` for renames; tests + bench dry run + diff review after every step.
+- [x] R1 One tool registry `ai/tools.py` (schema, label, voice, tooltip, destructive / changes-screen / counts-as-step) used by agent, runner and Safe Mode
+- [ ] R2 Split `ai/agent.py` into `prompts.py`, `llm.py`, `history.py`, `loop.py`
+- [ ] R3 Split `executor/agent_runner.py` into `runner.py`, `dispatch.py`, `tooltip.py`
+- [ ] R4 `ui/` folder for overlay, cursor, panels, dialogs (capture + app state stay in `core/`)
+- [ ] R5 Layer test (allowed imports) + 3-line header on every module
+- [ ] R6 `docs/MAP.md`, rewrite `CLAUDE.md` + `ARCHITECTURE.md`; remove the temporary re-export files
+- [ ] Tag `refactor-done`, push
+
 ### Phase 5: macOS
 - [ ] 5.1 `wisp_platform/mac.py` (NSScreen, CGEventGetLocation, NSWorkspace, Retina scale, permission check)
 - [ ] 5.2 `requirements-mac.txt`
@@ -175,4 +185,5 @@ bench/                 timing harness (live, Phase 7)
 - 2026-12-19: Research: open-source farzaa/clicky (MIT) is fully sequential (transcript, then screenshot, then full Claude reply, then point, then full TTS). Its speed comes from short answers (max_tokens 1024), fast STT/TTS, one warm connection and small JPEGs. Pointing is `[POINT:x,y:label]` pixel guesses with no verification. To copy: connection warm-up, image labels with size and cursor screen, text-only history capped at 10, `[POINT:eN]` tag for guide mode, hotkey cancels in-flight work, distance-scaled arc cursor flight (0.6-1.4 s). HeyClicky (closed) is NOT reverse engineered: its terms forbid it.
 - 2026-12-19: Phase 3B check for Phase 7: after a click the next element list is read right away; if a page loads slowly (e.g. Settings) the list may be one step behind. Watch for this live; fix = short wait-for-change in `observe`.
 - 2026-12-19: Phase 4: on Windows, Esc/F9 and Safe Mode keys keep the proven GetAsyncKeyState polling behind the `KeyWatcher` interface (Esc is the safety stop); the pynput watcher is for macOS only. Left for Phase 5: Cmd+C in selected-text capture, `wisp_platform` in build hidden imports, Helvetica Neue font fallback.
+- 2026-12-19: User asked for a refactor so humans and agents can follow the code easily; added Phase 4.5 before Phase 5.
 - 2026-12-19: Platform package named `wisp_platform/` (not `platform/`, which shadows the stdlib).

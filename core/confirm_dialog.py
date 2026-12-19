@@ -12,6 +12,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QFont
 
 from core.overlay import Overlay
 import config
+from ai import tools as registry
 from core.panel import AcrylicPanel, TEXT, TEXT_DIM, WARN
 from wisp_platform import plat
 
@@ -19,10 +20,7 @@ ConfirmResult = Literal["confirm", "skip", "cancel"]
 
 _RESULTS = {"space": "confirm", "enter": "confirm", "s": "skip", "esc": "cancel"}
 
-DESTRUCTIVE = {"click", "double_click", "right_click", "type_text",
-               "press_keys", "drag", "scroll",
-               "click_element", "double_click_element", "right_click_element",
-               "toggle_element", "type_into", "set_value", "select_option"}
+DESTRUCTIVE = registry.destructive_names()
 
 
 class _ConfirmPanel(AcrylicPanel):

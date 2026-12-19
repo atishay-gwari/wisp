@@ -4,22 +4,14 @@ import logging
 from typing import Optional
 
 import config
+from ai import tools as registry
 import core.capture as _capture
 
 log = logging.getLogger("assistant-cursor")
 
-# element tool name -> a11y.act action
-ELEMENT_ACTIONS = {
-    "click_element":        "click",
-    "double_click_element": "double_click",
-    "right_click_element":  "right_click",
-    "toggle_element":       "toggle",
-    "type_into":            "type",
-    "set_value":            "set_value",
-    "select_option":        "select",
-}
-
-ELEMENT_LOOKUPS = ("find_elements", "refresh_elements")
+# element tool name -> a11y.act action (from the tool registry)
+ELEMENT_ACTIONS = registry.element_actions()
+ELEMENT_LOOKUPS = registry.element_lookups()
 
 _UNAVAILABLE = "(element list unavailable — call screenshot() and use the pixel tools)"
 _PARTIAL_MIN = 20

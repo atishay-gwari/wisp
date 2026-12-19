@@ -8,10 +8,11 @@ import config
 from openai import OpenAI, APIError, APITimeoutError, RateLimitError
 from context.detector import ContextInfo
 from core.capture import coord_space
+from ai import tools as registry
 
 _client: Optional[OpenAI] = None
 
-_COORD_KEYS = ("x", "y", "x1", "y1", "x2", "y2")
+_COORD_KEYS = registry.coord_keys()
 
 def _get_client() -> OpenAI:
     global _client
@@ -114,263 +115,12 @@ EXAMPLE — type into Notepad (list shows: e2 textfield "Text editor"):
 # Compress history after this many steps to prevent context bloat
 _COMPRESS_AFTER = 8
 
-# -----------------------------------------------------------------------
-# Tool schema
-# -----------------------------------------------------------------------
+# Tool schemas come from the registry (ai/tools.py).
+TOOLS = registry.schemas("legacy")
+ELEMENT_MODE_TOOLS = registry.schemas("element")       # what the model gets in element mode
+ELEMENT_TOOLS = registry.element_only_schemas()
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "screenshot",
-            "description": "Capture the current screen to see what changed after an action.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "find_element",
-            "description": (
-                "Find a UI element by its visible text/label using Windows UI Automation. "
-                "Returns exact PIXEL coordinates. Always prefer this over guessing."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string", "description": "Visible label of the element"},
-                },
-                "required": ["text"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_ui_controls",
-            "description": (
-                "List interactive controls (buttons, inputs, menus) in the focused window "
-                "with their names and PIXEL positions."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "filter": {
-                        "type": "string",
-                        "description": "Only return controls whose name contains this text",
-                    },
-                },
-                "required": [],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "click",
-            "description": "Single-click at PIXEL coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "x":      {"type": "number", "description": "Pixel x"},
-                    "y":      {"type": "number", "description": "Pixel y"},
-                    "reason": {"type": "string"},
-                },
-                "required": ["x", "y", "reason"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "double_click",
-            "description": "Double-click at PIXEL coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "x": {"type": "number"}, "y": {"type": "number"},
-                    "reason": {"type": "string"},
-                },
-                "required": ["x", "y", "reason"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "right_click",
-            "description": "Right-click at PIXEL coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "x": {"type": "number"}, "y": {"type": "number"},
-                    "reason": {"type": "string"},
-                },
-                "required": ["x", "y", "reason"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "type_text",
-            "description": "Type text into the currently focused input.",
-            "parameters": {
-                "type": "object",
-                "properties": {"text": {"type": "string"}},
-                "required": ["text"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "press_keys",
-            "description": "Press a keyboard shortcut. E.g. 'ctrl+shift+x', 'enter', 'win+d'.",
-            "parameters": {
-                "type": "object",
-                "properties": {"keys": {"type": "string"}},
-                "required": ["keys"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "scroll",
-            "description": "Scroll at PIXEL coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "x": {"type": "number"}, "y": {"type": "number"},
-                    "direction": {"type": "string", "enum": ["up", "down"]},
-                    "amount":    {"type": "integer"},
-                },
-                "required": ["x", "y", "direction"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "hover",
-            "description": "Move the mouse to PIXEL coordinates without clicking.",
-            "parameters": {
-                "type": "object",
-                "properties": {"x": {"type": "number"}, "y": {"type": "number"}},
-                "required": ["x", "y"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "drag",
-            "description": "Click-drag between PIXEL coordinates.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "x1": {"type": "number"}, "y1": {"type": "number"},
-                    "x2": {"type": "number"}, "y2": {"type": "number"},
-                    "reason": {"type": "string"},
-                },
-                "required": ["x1", "y1", "x2", "y2", "reason"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "done",
-            "description": "Signal that the task is fully complete.",
-            "parameters": {
-                "type": "object",
-                "properties": {"summary": {"type": "string"}},
-                "required": ["summary"],
-            },
-        },
-    },
-]
-
-
-# Tools for element mode (ids come from the on-screen element list).
-ELEMENT_TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "click_element",
-            "description": 'Click an element by id.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "double_click_element",
-            "description": 'Double-click an element by id.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "right_click_element",
-            "description": 'Right-click an element by id.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "toggle_element",
-            "description": 'Flip a switch or checkbox by id. Check its [state] first.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "reason": {"type": "string"}}, "required": ["id", "reason"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "type_into",
-            "description": 'Type text into a text element by id (appends at the caret).',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_value",
-            "description": 'Replace the whole contents of a text element by id.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "select_option",
-            "description": 'Select an option in a combobox/list by id; text is the option to pick.',
-            "parameters": {"type": "object", "properties": {"id": {"type": "string", "description": "Element id from the latest list, e.g. e12"}, "text": {"type": "string"}}, "required": ["id", "text"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "find_elements",
-            "description": 'Search ALL elements of the current window (including list items not shown) by text. Returns up to 10 rows.',
-            "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "refresh_elements",
-            "description": 'Take a fresh element list now.',
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
-    },
-]
-
-UI_NEUTRAL_TOOLS = ("find_elements", "screenshot", "refresh_elements", "find_element",
-                    "get_ui_controls", "done")
+UI_NEUTRAL_TOOLS = registry.neutral_names()
 
 _LIST_MARK = "On-screen elements (act on them by id):"
 _LIST_PLACEHOLDER = "[older element list removed — use the latest list]"
@@ -427,7 +177,7 @@ def run_agent(
             {"role": "system", "content": SYSTEM_PROMPT_ELEMENTS},
             {"role": "user", "content": first},
         ]
-        tools = ELEMENT_TOOLS + [t for t in TOOLS if t["function"]["name"] != "get_ui_controls"]
+        tools = ELEMENT_MODE_TOOLS
     else:
         tools = None
         messages = [
@@ -526,8 +276,7 @@ def run_agent(
                 "content": json.dumps(result),
             })
 
-            if name not in ("screenshot", "get_ui_controls", "find_element", "done",
-                            "find_elements", "refresh_elements"):
+            if registry.counts_as_step(name):
                 action_log.append(f"{name}({_args_summary(args)}) → ok={result.get('ok')}")
 
             if name == "done":
@@ -538,7 +287,7 @@ def run_agent(
 
         if element_mode:
             names = [tc.function.name for tc in msg.tool_calls]
-            if any(n not in UI_NEUTRAL_TOOLS for n in names) or "refresh_elements" in names:
+            if any(registry.changes_screen(n) for n in names) or "refresh_elements" in names:
                 obs = observer.observe(getattr(context, "process_name", None))
                 _expire_element_lists(messages)
                 body = "Elements now:\n" + obs["text"]
@@ -554,7 +303,7 @@ def run_agent(
         # the single biggest avoidable latency cost. Enable via config when you
         # want the agent to always re-check (at the cost of speed).
         if not element_mode and getattr(config, "AUTO_VERIFY_SCREENSHOT", False) and new_screenshot is None and any(
-            tc.function.name not in ("get_ui_controls", "find_element", "done")
+            registry.changes_screen(tc.function.name)
             for tc in msg.tool_calls
         ):
             from tools.screen import screenshot as _ss
