@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QLineEdit, QLabel, QHBoxLayout
 import config
 from ui.panel import AcrylicPanel
 from wisp_platform import plat
+from core.capture import monitor_rect
 
 
 class _InputPanel(AcrylicPanel):
@@ -73,8 +74,8 @@ class InputDialog:
 
     def _show(self):
         self._panel = _InputPanel(self._placeholder, self._submit, self._cancel)
-        sw, sh = plat.primary_size()
-        self._panel.move(sw // 2 - self._panel.width() // 2, int(sh * 0.27))
+        ml, mt, mw, mh = monitor_rect()           # foreground window's monitor
+        self._panel.move(ml + mw // 2 - self._panel.width() // 2, mt + int(mh * 0.27))
         self._panel.show()
         self._panel.raise_()
         self._panel.activateWindow()

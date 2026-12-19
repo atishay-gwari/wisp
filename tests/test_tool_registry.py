@@ -26,8 +26,8 @@ ALL_NAMES.remove("bogus")
 # sha256 of json.dumps(list) — key order preserved / sorted
 LEGACY_HASH = ("1d40a625c632bbed7e48b7d08a0d6e555e285e95d6416af8149318e07579b8ed",
                "ced5b53fb768e4a54f2d83d3300d6604f2fd9785db107d74cb2ce2a8269f4012")
-ELEMENT_HASH = ("2ba8024db06b5749097cbee792a5ea77ecc6ee3efb3a7bdc21c4d423c6a88812",
-                "e9aeb19e35dcb3f45380342cd7fb857220d4a55effd4dd3b1a38813cd91e1256")
+ELEMENT_HASH = ("4372bf2cb65a3540be2dda300ed931aad171b6f4cb03215d2b29446415c9b69d",
+                "d0e7522d70cf944246e5bd372aadb9b9eec953b87dd5bb87f2e172234f5585b9")
 
 
 def _legacy():
@@ -79,6 +79,10 @@ def test_destructive_unchanged():
 
 
 class _Obs:
+    def element(self, i):
+        from a11y.tree import Element
+        return Element(id=i, ref="r", role="button", name="OK", value=None, states=[],
+                       bounds=(0, 0, 10, 10), index=0)
     def target_point(self, i): return (300, 400)
     def label(self, i): return "lbl"
     def perform(self, i, a, t=None): return {"ok": True}
@@ -101,7 +105,7 @@ def _probe(monkeypatch, name):
     AgentRunner._cancelled_flag.clear()
     AgentRunner._paused.clear()
     args = {"x": 11, "y": 12, "x1": 21, "y1": 22, "x2": 31, "y2": 32, "id": "e1", "text": "t",
-            "keys": "k", "summary": "s", "reason": "r"}
+            "keys": "k", "summary": "s", "reason": "r", "target": "OK"}
     r._handle_tool(name, args, lambda m: None)
     return {"asked": r._confirm.ask.called,
             "step": r._steps,

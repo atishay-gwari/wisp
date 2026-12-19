@@ -10,7 +10,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QFont
 from ui.overlay import Overlay
 import config
 from ui.panel import AcrylicPanel, TEXT, TEXT_DIM, ACCENT
-from wisp_platform import plat
+from core.capture import monitor_rect
 
 
 class _SpinnerPanel(AcrylicPanel):
@@ -107,10 +107,10 @@ class LoadingSpinner:
     def _on_show(self):
         if self._panel is None:
             self._panel = _SpinnerPanel()
-        sw, _ = plat.primary_size()
+        ml, mt, mw, _ = monitor_rect()
         self._panel.set_status(self._pending_status)
         self._panel.set_step(self._pending_step)
-        self._panel.move(sw // 2 - self._panel.width() // 2, 18)
+        self._panel.move(ml + mw // 2 - self._panel.width() // 2, mt + 18)
         self._panel.show()
         self._panel.start()
 

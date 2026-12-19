@@ -151,6 +151,16 @@ class AgentRunner:
                 return {"ok": False, "error": f"unknown element {args.get('id')!r} — "
                         "use the ids from the latest element list"}
             x, y = float(pt[0]), float(pt[1])
+            target = str(args.get("target") or "").strip()
+            if not target:
+                err = ("missing required argument: target - the element's visible name as "
+                       "listed (e.g. \"Night light\")")
+            else:
+                err = guards.target_mismatch(self._observer.element(args.get("id", "")), target)
+            if err:                  # refusal: no animation, not a step
+                log(f"[refused] {err}")
+                logging.getLogger("assistant-cursor").warning(err)
+                return {"ok": False, "error": err}
 
         # ---- Safe Mode: pause before destructive actions ----
         if config.SAFE_MODE and name in DESTRUCTIVE:

@@ -1,5 +1,5 @@
 # core/capture.py — screenshot capture, JPEG encoding for the model, and the image<->screen CoordSpace.
-# Used by: main.py, ai/coords.py, ai/loop.py, executor/observer.py, tools/screen.py, tools/uia.py.
+# Used by: main.py, ai/coords.py, ai/loop.py, executor/observer.py, tools/screen.py, tools/uia.py, ui/ (monitor_rect).
 # Rule: image pixels (what the model sees) and screen pixels (what the OS uses) never mix; convert via coord_space.
 
 # Captures the monitor that holds the centre of the foreground window (Wisp's own windows skipped);
@@ -110,6 +110,19 @@ def target_monitor(monitors: list) -> dict:
         if m is not None:
             return m
     return _monitor_for_cursor(monitors)
+
+
+def monitor_rect(x=None, y=None) -> tuple[int, int, int, int]:
+    """(left, top, width, height) in absolute screen px of the monitor containing (x, y), else the
+    foreground window's monitor, else the primary screen. For placing HUD/dialogs on the right display."""
+    try:
+        with mss.mss() as sct:
+            m = _monitor_containing(sct.monitors, x, y) if x is not None and y is not None else None
+            m = m or target_monitor(sct.monitors)
+        return m["left"], m["top"], m["width"], m["height"]
+    except Exception:
+        w, h = plat.primary_size()
+        return 0, 0, w, h
 
 
 def needs_recapture() -> bool:

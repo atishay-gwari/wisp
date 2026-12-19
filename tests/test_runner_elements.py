@@ -17,6 +17,11 @@ class FakeObs:
         self.performed = []
         self.finds = ['e1 button "OK"']
 
+    def element(self, i):
+        from a11y.tree import Element
+        return (Element(id=i, ref="r", role="button", name="OK", value=None, states=[],
+                        bounds=(0, 0, 10, 10), index=0) if i in self.points else None)
+
     def target_point(self, i):
         return self.points.get(i)
 
@@ -50,7 +55,7 @@ def runner(monkeypatch):
 
 
 def test_click_element_moves_to_screen_point_and_performs(runner):
-    res = runner._handle_tool("click_element", {"id": "e1", "reason": "OK button"}, lambda m: None)
+    res = runner._handle_tool("click_element", {"id": "e1", "target": "OK", "reason": "OK button"}, lambda m: None)
     runner._cursor.move_to.assert_called_once()
     assert runner._cursor.move_to.call_args.args == (300.0, 400.0)
     runner._cursor.burst.assert_called_once()
@@ -66,7 +71,7 @@ def test_click_element_moves_to_screen_point_and_performs(runner):
                                          ("type_into", "type"), ("set_value", "set_value"),
                                          ("select_option", "select")])
 def test_actions_mapped(runner, name, action):
-    args = {"id": "e1", "reason": "r"}
+    args = {"id": "e1", "target": "OK", "reason": "r"}
     if name in ("type_into", "set_value", "select_option"):
         args["text"] = "t"
     runner._handle_tool(name, args, lambda m: None)
@@ -97,13 +102,13 @@ def test_refresh_elements_no_animation_no_step(runner):
 
 
 def test_steps_counted_for_element_actions(runner):
-    runner._handle_tool("click_element", {"id": "e1", "reason": "r"}, lambda m: None)
-    runner._handle_tool("type_into", {"id": "e1", "text": "x"}, lambda m: None)
+    runner._handle_tool("click_element", {"id": "e1", "target": "OK", "reason": "r"}, lambda m: None)
+    runner._handle_tool("type_into", {"id": "e1", "target": "OK", "text": "x"}, lambda m: None)
     assert runner._steps == 2
 
 
 def test_type_into_no_burst(runner):
-    runner._handle_tool("type_into", {"id": "e1", "text": "x"}, lambda m: None)
+    runner._handle_tool("type_into", {"id": "e1", "target": "OK", "text": "x"}, lambda m: None)
     runner._cursor.burst.assert_not_called()
     runner._cursor.move_to.assert_called_once()
 
@@ -112,7 +117,7 @@ def test_safe_mode_confirms_element_tools(runner, monkeypatch):
     monkeypatch.setattr(config, "SAFE_MODE", True)
     runner._confirm = MagicMock()
     runner._confirm.ask.return_value = "skip"
-    res = runner._handle_tool("toggle_element", {"id": "e1", "reason": "r"}, lambda m: None)
+    res = runner._handle_tool("toggle_element", {"id": "e1", "target": "OK", "reason": "r"}, lambda m: None)
     assert res == {"ok": True, "skipped": True}
     assert runner._confirm.ask.call_args.args[:2] == (300.0, 400.0)
     assert runner._observer.performed == []
@@ -141,6 +146,6 @@ def test_make_observer_none_when_off():
 
 
 def test_tool_detail_element_tools():
-    assert AgentRunner._tool_detail("click_element", {"id": "e1", "reason": "OK"}) == "OK"
+    assert AgentRunner._tool_detail("click_element", {"id": "e1", "target": "OK", "reason": "OK"}) == "OK"
     assert AgentRunner._tool_detail("type_into", {"id": "e2", "text": "hi"}) == 'e2: "hi"'
     assert AgentRunner._tool_detail("find_elements", {"text": "x"}) == "'x'"

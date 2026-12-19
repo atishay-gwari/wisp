@@ -83,3 +83,21 @@ def test_no_downscale_is_identity_plus_origin():
     cs = CoordSpace()
     cs.update(mon(100, 50, 1280, 720), 1280, 720)
     assert cs.to_screen(10, 10) == (110, 60)
+
+
+def test_monitor_rect_picks_negative_coordinate_monitor(monkeypatch):
+    import core.capture as cap
+    mons = [{"left": -2560, "top": -226, "width": 4480, "height": 1440},
+            {"left": 0, "top": 0, "width": 1920, "height": 1080},
+            {"left": -2560, "top": -226, "width": 2560, "height": 1440}]
+
+    class FakeMss:
+        monitors = mons
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    monkeypatch.setattr(cap.mss, "mss", lambda: FakeMss())
+    assert cap.monitor_rect(-100, 50) == (-2560, -226, 2560, 1440)
+    assert cap.monitor_rect(10, 10) == (0, 0, 1920, 1080)
+    monkeypatch.setattr(cap, "_foreground_center", lambda: (-1000, 300))
+    assert cap.monitor_rect() == (-2560, -226, 2560, 1440)

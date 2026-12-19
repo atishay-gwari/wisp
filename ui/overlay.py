@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 import config
 from ui.panel import AcrylicPanel, TEXT, ACCENT
 from wisp_platform import plat
+from core.capture import monitor_rect
 
 def _virtual_screen() -> tuple[int, int, int, int]:
     return plat.virtual_screen()
@@ -179,9 +180,9 @@ class Overlay:
     def _do_flash(self):
         if not self.window:
             return
-        sw, _ = plat.primary_size()
-        x  = sw - 40
-        y  = 40
+        ml, mt, mw, _ = monitor_rect()
+        x  = ml + mw - 40
+        y  = mt + 40
 
         def _paint(p: QPainter):
             pen = QPen(ACCENT, 2)
@@ -201,9 +202,9 @@ class Overlay:
     def _show_toast(self, message: str, color: str, duration_ms: int):
         if self._toast:
             self._toast.close()
-        sw, sh = plat.primary_size()
+        ml, mt, mw, mh = monitor_rect()
         t = _ToastPanel(message, color)
-        t.move(sw // 2 - t.width() // 2, sh - 96)
+        t.move(ml + mw // 2 - t.width() // 2, mt + mh - 96)
         t.show()
         self._toast = t
         QTimer.singleShot(duration_ms, t.close)

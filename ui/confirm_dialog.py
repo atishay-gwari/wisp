@@ -17,6 +17,7 @@ import config
 from ai import tools as registry
 from ui.panel import AcrylicPanel, TEXT, TEXT_DIM, WARN
 from wisp_platform import plat
+from core.capture import monitor_rect
 
 ConfirmResult = Literal["confirm", "skip", "cancel"]
 
@@ -76,10 +77,10 @@ class ConfirmDialog:
 
     def _show(self, x, y, action, detail):
         self._panel = _ConfirmPanel(action, detail)
-        sw, sh = plat.primary_size()
-        px = int(min(max(x + 30, 12), sw - self._panel.width() - 12))
-        py = int(min(max(y - self._panel.height() / 2, 12),
-                     sh - self._panel.height() - 12))
+        ml, mt, mw, mh = monitor_rect(x, y)
+        px = int(min(max(x + 30, ml + 12), ml + mw - self._panel.width() - 12))
+        py = int(min(max(y - self._panel.height() / 2, mt + 12),
+                     mt + mh - self._panel.height() - 12))
         self._panel.move(px, py)
         self._panel.show()
 

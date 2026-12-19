@@ -88,6 +88,7 @@ You are given a list of the on-screen elements, one per line, like:  e12 switch 
 Act on elements BY ID with the element tools (click_element, toggle_element, type_into, set_value, ...).
 Every response MUST contain at least one tool call; never reply with only a plan or explanation.
 ALWAYS use ids from the LATEST element list only — ids change after every action.
+Every element action needs target = the element's name exactly as listed; the action is refused if it doesn't match.
 Bracketed states show the current state: check them BEFORE toggling and to verify success.
 If the target isn't listed, call find_elements(text) — it also searches list items that aren't shown.
 If it is still missing, or the list looks wrong or empty, call screenshot() and use the pixel tools
@@ -101,16 +102,16 @@ the Windows key or type into the Start menu yourself. After it returns, the next
 app. Never close, minimize or quit windows or apps unless the user asked.
 
 EXAMPLE — turn on Night light (list shows: e12 switch "Night light" [off]):
-  toggle_element(id="e12", reason="Night light switch")
+  toggle_element(id="e12", target="Night light", reason="Night light switch")
   → next list shows e12 switch "Night light" [on] → done("Night light is on")
 
 EXAMPLE — type into Notepad (list shows: e2 textfield "Text editor"):
-  type_into(id="e2", text="hello world")
+  type_into(id="e2", target="Text editor", text="hello world")
   → next list shows the text in e2's value → done("Typed the line")
 
 EXAMPLE — "Open Notepad and type hello" (Notepad isn't open yet):
   open_app(name="Notepad")
-  → next list shows e1 textfield "Text editor" → type_into(id="e1", text="hello") → done("Typed hello in Notepad")
+  → next list shows e1 textfield "Text editor" → type_into(id="e1", target="Text editor", text="hello") → done("Typed hello in Notepad")
 """
 
 if sys.platform == "darwin":

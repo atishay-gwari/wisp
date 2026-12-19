@@ -70,8 +70,12 @@ _XY = ("x", "y")
 _ID = {"type": "string", "description": "Element id from the latest list, e.g. e12"}
 
 
+_TARGET = {"type": "string", "description":
+           'The visible name of the element you mean, copied from the list (e.g. "Night light")'}
+
+
 def _el_params(*extra):
-    return {"id": dict(_ID), **{k: {"type": "string"} for k in extra}}
+    return {"id": dict(_ID), "target": dict(_TARGET), **{k: {"type": "string"} for k in extra}}
 
 
 _ELEMENT_ONLY = frozenset({ELEMENT})
@@ -145,32 +149,32 @@ _TOOLS = [
          changes_screen=False, counts_as_step=False),
 
     # ---- element tools (ids come from the on-screen element list) ----
-    Tool("click_element", 'Click an element by id.', _el_params("reason"), ("id", "reason"),
+    Tool("click_element", 'Click an element by id.', _el_params("reason"), ("id", "target", "reason"),
          label="👆  Clicking…", voice=_say("Clicking"), detail=_reason_or_id,
          destructive=True, animates=True, burst=True, element_action="click",
          modes=_ELEMENT_ONLY),
     Tool("double_click_element", 'Double-click an element by id.', _el_params("reason"),
-         ("id", "reason"), label="👆  Double-clicking…", voice=_say("Double-clicking"),
+         ("id", "target", "reason"), label="👆  Double-clicking…", voice=_say("Double-clicking"),
          detail=_reason_or_id, destructive=True, animates=True, burst=True,
          element_action="double_click", modes=_ELEMENT_ONLY),
     Tool("right_click_element", 'Right-click an element by id.', _el_params("reason"),
-         ("id", "reason"), label="👆  Right-clicking…", voice=_say("Right-clicking"),
+         ("id", "target", "reason"), label="👆  Right-clicking…", voice=_say("Right-clicking"),
          detail=_reason_or_id, destructive=True, animates=True, burst=True,
          element_action="right_click", modes=_ELEMENT_ONLY),
     Tool("toggle_element", 'Flip a switch or checkbox by id. Check its [state] first.',
-         _el_params("reason"), ("id", "reason"), label="🔘  Toggling…",
+         _el_params("reason"), ("id", "target", "reason"), label="🔘  Toggling…",
          voice=_say("Toggling"), detail=_reason_or_id, destructive=True, animates=True,
          burst=True, element_action="toggle", modes=_ELEMENT_ONLY),
     Tool("type_into", 'Type text into a text element by id (appends at the caret).',
-         _el_params("text"), ("id", "text"), label="⌨  Typing…",
+         _el_params("text"), ("id", "target", "text"), label="⌨  Typing…",
          voice=lambda a: f"Typing: {a.get('text','')[:40]}", detail=_id_and_text,
          destructive=True, animates=True, element_action="type", modes=_ELEMENT_ONLY),
     Tool("set_value", 'Replace the whole contents of a text element by id.',
-         _el_params("text"), ("id", "text"), label="⌨  Setting value…",
+         _el_params("text"), ("id", "target", "text"), label="⌨  Setting value…",
          voice=lambda a: f"Setting value: {a.get('text','')[:40]}", detail=_id_and_text,
          destructive=True, animates=True, element_action="set_value", modes=_ELEMENT_ONLY),
     Tool("select_option", 'Select an option in a combobox/list by id; text is the option to pick.',
-         _el_params("text"), ("id", "text"), label="☰  Selecting…",
+         _el_params("text"), ("id", "target", "text"), label="☰  Selecting…",
          voice=lambda a: f"Selecting {a.get('text','')[:40]}", detail=_id_and_text,
          destructive=True, animates=True, burst=True, element_action="select",
          modes=_ELEMENT_ONLY),

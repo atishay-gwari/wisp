@@ -116,3 +116,65 @@ def test_windows_hotkey_is_alt_space_and_parses():
     expected = "<cmd>+<shift>+<space>" if __import__("sys").platform == "darwin" else "<alt>+<space>"
     assert config.HOTKEY == expected
     assert kb.HotKey.parse("<alt>+<space>")
+
+
+# ---- target_mismatch (element action must name the element it picked) ----
+
+def _el(role, name, value=None, id="e11"):
+    from a11y.tree import Element
+    return Element(id=id, ref="r", role=role, name=name, value=value, states=[],
+                   bounds=(0, 0, 10, 10), index=0)
+
+
+def test_target_mismatch_refuses_night_light_vs_thumbs_up():
+    err = guards.target_mismatch(_el("switch", "Thumbs up, good response"), "Night light")
+    assert err == ('refused: e11 is switch "Thumbs up, good response", not "Night light". '
+                   'Use the id whose name matches, or find_elements("Night light").')
+
+
+@pytest.mark.parametrize("role,name,target", [
+    ("switch", "Night light", "Night light"),
+    ("textfield", "Text editor", "Text editor"),
+    ("switch", "Night light", "night-light switch"),
+    ("button", "Save", "Save button"),
+])
+def test_target_mismatch_accepts(role, name, target):
+    assert guards.target_mismatch(_el(role, name), target) is None
+
+
+def test_target_mismatch_accepts_unnamed_and_value_match():
+    assert guards.target_mismatch(_el("textfield", ""), "anything") is None
+    assert guards.target_mismatch(_el("textfield", "", "hello"), "hello") is None
+
+
+def test_runner_refuses_mismatch_and_missing_target(monkeypatch):
+    from unittest.mock import MagicMock
+    from executor import runner as runner_mod
+    from executor.runner import AgentRunner
+    monkeypatch.setattr(runner_mod.config, "SAFE_MODE", False)
+    r = AgentRunner(MagicMock(), MagicMock(), MagicMock(), 1920, 1080)
+    r._dispatch = MagicMock()
+    obs = MagicMock()
+    obs.target_point.return_value = (5, 5)
+    obs.element.return_value = _el("switch", "Thumbs up, good response")
+    r._observer = obs
+    AgentRunner._cancelled_flag.clear()
+    AgentRunner._paused.clear()
+    res = r._handle_tool("toggle_element", {"id": "e11", "target": "Night light", "reason": "r"},
+                         lambda m: None)
+    assert res["ok"] is False and res["error"].startswith("refused: e11")
+    res = r._handle_tool("toggle_element", {"id": "e11", "reason": "r"}, lambda m: None)
+    assert res["ok"] is False and "target" in res["error"]
+    r._dispatch.assert_not_called()
+    r._cursor.move_to.assert_not_called()
+    assert r._steps == 0
+
+
+def test_target_substring_must_be_whole_words():
+    from types import SimpleNamespace as NS
+    from executor.guards import target_mismatch
+    bookmarks = NS(id="e3", role="button", name="Bookmarks", value="")
+    thumbs = NS(id="e11", role="switch", name="Thumbs up, good response", value="")
+    assert target_mismatch(bookmarks, "ok") is not None
+    assert target_mismatch(thumbs, "on") is not None
+    assert target_mismatch(thumbs, "Thumbs up") is None

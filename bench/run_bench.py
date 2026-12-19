@@ -2,11 +2,13 @@
 
     python -m bench.run_bench --wisp-root PATH --label NAME --runs 2 \
         [--tasks notepad,nightlight,explorer | textedit,finder[,nightshift]] [--force]
-        [--out bench/results.csv] [--dry-run]
+        [--out bench/results.csv] [--dry-run | --show-ui]
     python -m bench.run_bench --compare a.csv:labelA b.csv:labelB
 
 LIVE mode really drives the mouse/keyboard. --dry-run swaps in fakes for every
 side effect (model client, input, capture, window queries, task hooks).
+--show-ui (live only) draws the real Wisp overlay/cursor/HUD like main.py; Qt runs on the main thread
+and the bench on a worker thread.
 """
 from __future__ import annotations
 
@@ -238,10 +240,12 @@ def run_once(wisp, counter: dict, task, run_idx: int, label: str, commit: str,
             cs = wisp.capture.coord_space
             sw, sh = cs.screen_w or 1920, cs.screen_h or 1080
             cfg = wisp.config
-            runner = wisp.AgentRunner(
-                FakeOverlay(sw, sh),
-                FakeCursor(lambda: getattr(cfg, "ANIMATION_DURATION_MS", 0) / 1000.0),
-                FakeSpinner(), sw, sh)
+            ui = getattr(wisp, "ui", None)       # (overlay, cursor, spinner) with --show-ui
+            if ui is None:
+                ui = (FakeOverlay(sw, sh),
+                      FakeCursor(lambda: getattr(cfg, "ANIMATION_DURATION_MS", 0) / 1000.0),
+                      FakeSpinner())
+            runner = wisp.AgentRunner(*ui, sw, sh)
             counter["n"] = 0
             t0 = time.perf_counter()
             try:
@@ -450,6 +454,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--out", default=None)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--verbose", action="store_true")
+    p.add_argument("--show-ui", action="store_true",
+                   help="live runs: show the real Wisp overlay, cursor and HUD (not with --dry-run)")
     p.add_argument("--compare", nargs="*", metavar="CSV[:LABEL]", default=None,
                    help="compare medians; no args = group --out CSV by label")
     args = p.parse_args(argv)
@@ -462,6 +468,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         default = args.out or (DEFAULT_DRY_OUT if args.dry_run else DEFAULT_OUT)
         print(format_compare(build_groups(args.compare, default)))
         return 0
+
+    if args.show_ui and args.dry_run:
+        p.error("--show-ui cannot be combined with --dry-run (dry runs are headless)")
 
     out = args.out or (DEFAULT_DRY_OUT if args.dry_run else DEFAULT_OUT)
     names = [n.strip() for n in args.tasks.split(",") if n.strip()]
@@ -481,9 +490,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             setup_logging()      # live runs write logs/app.log like main.py
             tasks = tasks_mod.build_live_tasks(names, force=args.force)
             settle = INTER_TASK_SLEEP
-            countdown(5)
-        rows = run_bench(wisp, counter, tasks, args.runs, args.label, commit,
-                         out, settle_sec=settle, verbose=args.verbose)
+
+        def _go():
+            if not args.dry_run:
+                countdown(5)
+            return run_bench(wisp, counter, tasks, args.runs, args.label, commit,
+                             out, settle_sec=settle, verbose=args.verbose)
+
+        rows = _run_with_ui(wisp, _go) if args.show_ui else _go()
     finally:
         patcher.restore()
 
@@ -491,6 +505,40 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(format_summary(rows, f"=== {args.label} @ {commit} ==="))
     print(f"\nresults appended to {out}")
     return 0
+
+
+def _run_with_ui(wisp, work: Callable):
+    """Build the real Overlay/AssistantCursor/LoadingSpinner like main.py: Qt owns THIS (main) thread,
+    ``work`` runs on a worker thread once the overlay is ready, then the Qt loop is quit."""
+    import threading
+    from ui.overlay import Overlay
+    from ui.cursor import AssistantCursor
+    from ui.loading import LoadingSpinner
+    from wisp_platform import plat
+
+    overlay = Overlay()
+    box: dict = {}
+
+    def worker():
+        try:
+            overlay.wait_ready()
+            prepare = getattr(plat, "prepare_app", None)
+            if prepare:
+                overlay.run_on_main(lambda: prepare(overlay.app, overlay.window))
+            wisp.ui = (overlay, AssistantCursor(overlay), LoadingSpinner(overlay))
+            box["rows"] = work()
+        except BaseException as e:      # noqa: BLE001 - re-raised on the main thread below
+            box["error"] = e
+        finally:
+            overlay.stop()
+
+    t = threading.Thread(target=worker, name="bench-worker", daemon=True)
+    t.start()
+    overlay.start()                      # blocks in the Qt event loop until overlay.stop()
+    t.join()
+    if "error" in box:
+        raise box["error"]
+    return box.get("rows", [])
 
 
 if __name__ == "__main__":

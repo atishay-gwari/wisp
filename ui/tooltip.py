@@ -3,7 +3,7 @@
 # Rule: touch Qt objects only on the main thread (overlay.run_on_main).
 
 import config
-from wisp_platform import plat
+from core.capture import monitor_rect
 
 
 def show_tooltip(overlay, x: float, y: float, label: str, detail: str):
@@ -21,11 +21,11 @@ def show_tooltip(overlay, x: float, y: float, label: str, detail: str):
     bh = pad * 2 + sum(lh[k] for k, _ in lines)
 
     # Position card near the cursor (absolute coords); flip left near edge.
-    sw, sh = plat.primary_size()
+    ml, mt, mw, mh = monitor_rect(x, y)          # the monitor the cursor is on
     bx = x + 28
-    if bx + bw > sw:
+    if bx + bw > ml + mw:
         bx = x - bw - 28
-    by = max(10, min(y - 24, sh - bh - 10))
+    by = max(mt + 10, min(y - 24, mt + mh - bh - 10))
 
     def _paint(p: QPainter):
         # shadow

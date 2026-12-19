@@ -26,6 +26,12 @@ python -m bench.run_bench --wisp-root <checkout> --label <name> --runs 2 \
 
 Tasks `textedit`, `finder` (default) and `nightshift` (opt-in) live in `bench/tasks_mac.py`; `python -m bench.mac_probe` is a read-only environment check. See `docs/MAC_TESTING.md`.
 
+## Seeing Wisp's UI during live runs (`--show-ui`)
+
+`python -m bench.run_bench --show-ui ...` builds the real overlay, glowing cursor and HUD pill exactly like
+`main.py` (Qt on the main thread, the bench on a worker thread; the Qt loop quits when the bench ends and the
+exit code is the bench's). Without it the bench uses headless fakes. Not supported with `--dry-run`.
+
 ## Dry run (safe, no side effects)
 
 `python -m bench.run_bench --dry-run --runs 1 --label dry` (writes `bench/results_dryrun.csv` by default).

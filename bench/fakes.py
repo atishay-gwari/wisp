@@ -103,7 +103,7 @@ class ScriptedClient:
 
     def __init__(self, elements: bool = False):
         self.calls = 0
-        first = (_tc("click_element", {"id": "e1", "reason": "dry-run target"}, "c1")
+        first = (_tc("click_element", {"id": "e1", "target": "OK", "reason": "dry-run target"}, "c1")
                  if elements else
                  _tc("click", {"x": 32, "y": 18, "reason": "dry-run target"}, "c1"))
         script = [

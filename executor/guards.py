@@ -1,7 +1,8 @@
 # executor/guards.py — pure safety checks run before a tool executes (refuse window-closing shortcuts).
-# Used by: executor/runner.py.
+# Used by: executor/runner.py (closing_refusal, target_mismatch).
 # Rule: no side effects here; keep it unit-testable.
 
+import difflib
 import re
 import sys
 
@@ -33,3 +34,36 @@ def closing_refusal(keys: str, task: str, platform: str = sys.platform):
         return None
     return (f"refused: {combo} would close a window the user didn't ask to close. "
             "To open an app, call open_app('<app name>').")
+
+
+# ---- element target check: the model's stated target must match the element it picked ----
+
+_PUNCT = re.compile(r"[^\w\s]|_", re.UNICODE)
+
+
+def _norm(s) -> str:
+    return " ".join(_PUNCT.sub(" ", str(s or "").casefold()).split())
+
+
+def target_mismatch(element, target):
+    """None if `target` plausibly names `element`, else a refusal string for the model.
+
+    Accepts: unnamed elements (nothing to check); target contained in the name/value as whole words
+    (or the reverse); >= 60% of the target's words found in the name/value; difflib ratio >= 0.75."""
+    name, value = _norm(getattr(element, "name", "")), _norm(getattr(element, "value", ""))
+    tgt = _norm(target)
+    if not name and not value:
+        return None
+    if tgt:
+        for cand in (name, value):
+            if cand and (f" {tgt} " in f" {cand} " or f" {cand} " in f" {tgt} "):   # whole words only
+                return None
+            if cand:
+                toks, ctoks = tgt.split(), set(cand.split())
+                if sum(t in ctoks for t in toks) / len(toks) >= 0.6:
+                    return None
+                if difflib.SequenceMatcher(None, tgt, cand).ratio() >= 0.75:
+                    return None
+    shown = getattr(element, "name", "") or getattr(element, "value", "")
+    return (f'refused: {element.id} is {element.role} "{shown}", not "{target}". '
+            f'Use the id whose name matches, or find_elements("{target}").')

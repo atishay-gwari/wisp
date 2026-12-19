@@ -280,3 +280,42 @@ def test_import_first_does_not_hide_broken_dependencies(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     with pytest.raises(ModuleNotFoundError, match="no_such_dependency_xyz"):
         rb.import_first("brokenpkg.new", "brokenpkg.old")
+
+
+def test_show_ui_flag_parses_and_dry_run_rejects_it(capsys):
+    with pytest.raises(SystemExit) as e:
+        rb.main(["--dry-run", "--show-ui"])
+    assert e.value.code == 2
+    assert "--show-ui" in capsys.readouterr().err
+
+
+def test_show_ui_in_help(capsys):
+    with pytest.raises(SystemExit):
+        rb.main(["--help"])
+    assert "--show-ui" in capsys.readouterr().out
+
+
+def test_without_show_ui_run_once_uses_fakes(monkeypatch):
+    """No wisp.ui -> run_once builds the Fake overlay/cursor/spinner (no Qt)."""
+    seen = {}
+
+    class R:
+        _cancelled_flag = __import__("threading").Event()
+        def __init__(self, *a): seen["ui"] = a[:3]
+        def run(self, *a, **k): return 0
+
+    cs = type("CS", (), {"screen_w": 1920, "screen_h": 1080})()
+    wisp = type("W", (), {})()
+    wisp.AgentRunner = R
+    wisp.config = type("C", (), {})()
+    wisp.capture = type("Cap", (), {"capture_screen": staticmethod(lambda: (None, "", None)),
+                                    "coord_space": cs})()
+    wisp.detector = type("D", (), {"detect": staticmethod(lambda: None)})()
+    from bench.fakes import FakeOverlay, FakeCursor, FakeSpinner
+    task = type("T", (), {"id": "t", "prompt": lambda s, tok: "p", "precheck": lambda s: None,
+                          "check": lambda s: (True, "ok"), "cleanup": lambda s: None})()
+    rb.run_once(wisp, {"n": 0}, task, 1, "l", "c")
+    assert [type(x) for x in seen["ui"]] == [FakeOverlay, FakeCursor, FakeSpinner]
+    wisp.ui = ("O", "C", "S")
+    rb.run_once(wisp, {"n": 0}, task, 1, "l", "c")
+    assert seen["ui"] == ("O", "C", "S")
